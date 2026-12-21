@@ -1,0 +1,7 @@
+# JARVIS Stage 1 + Stage 2 use Python 3.11+ standard library only for core operation
+# and Windows SAPI TTS.
+#
+# Optional packages for live microphone & local acoustic STT/wake-word:
+# sounddevice>=0.4.6
+# faster-whisper>=1.0.0
+# openwakeword>=0.6.0
