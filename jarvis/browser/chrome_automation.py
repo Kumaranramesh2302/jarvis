@@ -75,7 +75,7 @@ def is_interactive_desktop() -> Dict[str, Any]:
     ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(sid))
     user32 = ctypes.windll.user32
     hwnd = user32.GetForegroundWindow()
-    hdesk = user32.OpenInputDesktop(0, False, 0x0001)
+    hdesk = user32.OpenInputDesktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
     has_input_desktop = bool(hdesk)
     if hdesk:
         user32.CloseDesktop(hdesk)

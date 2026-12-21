@@ -57,12 +57,14 @@ class AutonomousDevLoop:
         job = self._manager.create_job(name=f"dev:{objective[:40]}")
         phases: List[str] = []
 
+        # 1. PLAN
         tasks = planner(objective)
         phases.append(DevPhase.PLAN.value)
         self._manager.save_checkpoint(
             job.job_id, {"phase": DevPhase.PLAN.value, "tasks": tasks}
         )
 
+        # 2. IMPLEMENT
         impl_info = implementer(tasks)
         phases.append(DevPhase.IMPLEMENT.value)
         self._manager.save_checkpoint(
@@ -70,18 +72,21 @@ class AutonomousDevLoop:
             {"phase": DevPhase.IMPLEMENT.value, "impl": impl_info},
         )
 
+        # 3. TEST
         passed = tester()
         phases.append(DevPhase.TEST.value)
         self._manager.save_checkpoint(
             job.job_id, {"phase": DevPhase.TEST.value, "passed": passed}
         )
 
+        # 4. AUDIT
         notes = auditor(impl_info, passed)
         phases.append(DevPhase.AUDIT.value)
         self._manager.save_checkpoint(
             job.job_id, {"phase": DevPhase.AUDIT.value, "notes": notes}
         )
 
+        # 5. REPORT & 6. NEXT_TASK
         result = DevSessionResult(
             job_id=job.job_id,
             objective=objective,

@@ -165,6 +165,7 @@ class GeminiProvider(BaseProvider):
             except ProviderError as exc:
                 last_exc = exc
                 msg = str(exc)
+                # Do not retry invalid-key errors
                 if "invalid or unauthorized" in msg or attempt >= self._max_retries:
                     raise
                 await asyncio.sleep(0.5 * (attempt + 1))

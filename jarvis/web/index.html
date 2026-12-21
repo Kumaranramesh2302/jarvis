@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JARVIS — Personal AI Operating System</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #38bdf8; }
+    body.light { --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --accent: #0284c7; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem; background: var(--card); }
+    main { max-width: 960px; margin: 2rem auto; padding: 0 1rem; display: grid; gap: 1.5rem; }
+    .card { background: var(--card); padding: 1.25rem; border-radius: 12px; }
+    button { background: var(--accent); color: #0f172a; border: none; padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>JARVIS Personal AI OS</strong>
+    <button onclick="document.body.classList.toggle('light')">Toggle Theme</button>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Conversation (Tamil / English / Tanglish)</h2>
+      <p id="status">Provider: Not configured (BYOK required for live AI)</p>
+      <input id="prompt" type="text" placeholder="Ask JARVIS..." style="width:70%;padding:0.5rem;" />
+      <button onclick="sendPrompt()">Send</button>
+      <pre id="output"></pre>
+    </section>
+    <section class="card">
+      <h3>BYOK AI Provider Settings</h3>
+      <p>Configure your own OpenAI, Groq, or Local Ollama endpoint. Keys are encrypted server-side and never returned.</p>
+    </section>
+    <section class="card">
+      <h3>Memory, Tasks, Permissions &amp; Usage</h3>
+      <p>Connected to shared JARVIS backend APIs (<code>/api/v1/</code>).</p>
+    </section>
+  </main>
+  <script>
+    async function sendPrompt() {
+      const text = document.getElementById('prompt').value;
+      document.getElementById('output').textContent = 'Connecting to /api/v1/chat... (' + text + ')';
+    }
+  </script>
+</body>
+</html>

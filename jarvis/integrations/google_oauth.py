@@ -116,6 +116,7 @@ class GoogleOAuthAdapter:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
+            # Never expose bearer token in errors
             if exc.code == 401:
                 raise GoogleOAuthError("Google OAuth token expired or revoked (HTTP 401).") from exc
             raise GoogleOAuthError(f"Google API HTTP error {exc.code}: {exc.reason}") from exc

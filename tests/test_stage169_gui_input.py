@@ -21,7 +21,7 @@ class TestStage169GuiInput(unittest.TestCase):
     def test_notepad_type_requires_input_permission(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             pa = PersonalAssistantCoordinator(data_dir=Path(td))
-            perms = PermissionManager()
+            perms = PermissionManager()  # 'input' is False by default
             eng = ActionExecutionEngine(pa, perms, workspace_root=Path(td))
 
             res_denied = eng.execute("Notepad open panni hello jarvis nu type pannu.")

@@ -1,0 +1,11 @@
+# BACKEND API REFERENCE — JARVIS `/api/v1/`
+- `GET /api/v1/health` — Public health check.
+- `GET /api/v1/ready` — Offline doctor readiness check.
+- `POST /api/v1/auth/register` — Register user (PBKDF2-HMAC-SHA256).
+- `POST /api/v1/auth/login` — Login & receive Bearer token.
+- `POST /api/v1/auth/logout` — Revoke Bearer token.
+- `GET /api/v1/auth/me` — Current authenticated user.
+- `POST /api/v1/chat` — Multilingual chat via `UnifiedIntelligenceHub`.
+- `GET / POST /api/v1/tasks` — List/create persistent tasks.
+- `GET /api/v1/reminders` — List persistent reminders.
+- `GET /api/v1/system/status` — Provider & Supabase configuration status.

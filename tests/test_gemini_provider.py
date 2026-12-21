@@ -35,7 +35,7 @@ class TestGeminiProvider(unittest.TestCase):
             url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
             code=429,
             msg="Too Many Requests",
-            hdrs=None,
+            hdrs=None,  # type: ignore[arg-type]
             fp=io.BytesIO(b'{"error":{"status":"RESOURCE_EXHAUSTED"}}'),
         )
         with patch("urllib.request.urlopen", side_effect=err):
@@ -49,7 +49,7 @@ class TestGeminiProvider(unittest.TestCase):
             url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
             code=403,
             msg="Forbidden",
-            hdrs=None,
+            hdrs=None,  # type: ignore[arg-type]
             fp=io.BytesIO(b'{"error":{"status":"API_KEY_INVALID"}}'),
         )
         with patch("urllib.request.urlopen", side_effect=err):

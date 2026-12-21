@@ -1,0 +1,13 @@
+# PROJECT JARVIS — STAGES 31–40 MASTER ROADMAP
+- **Baseline**: 148/148 automated tests passing across Stages 1–30.
+- **Sequence**:
+  - Stage 31: Long-Horizon Intelligent Execution (`jarvis/goals/long_horizon.py`)
+  - Stage 32: Advanced Context Continuity (`jarvis/memory/context_reconstruction.py`)
+  - Stage 33: Reliable Visual Desktop Intelligence (`jarvis/desktop/visual_state.py`)
+  - Stage 34: Proactive Personal Assistance (`jarvis/proactive/context_monitor.py`)
+  - Stage 35: Advanced Local AI Runtime (`jarvis/runtime/provider_selector.py`)
+  - Stage 36: Privacy, Security & Permission Governance (`jarvis/security/permission_governance.py`)
+  - Stage 37: Multi-Device Continuity & Sync (`jarvis/sync/sync_engine.py`)
+  - Stage 38: Intelligence Evaluation & Benchmarking (`jarvis/evaluation/regression_tracker.py`)
+  - Stage 39: Production Packaging & Update Management (`jarvis/updater/update_manager.py`)
+  - Stage 40: Final Unified Integration & Release Validation

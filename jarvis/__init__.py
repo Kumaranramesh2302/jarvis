@@ -1,1 +1,3 @@
-__version__ = "1.0.0"
+"""JARVIS - Modular Personal AI Assistant (Stage 1: Core Foundation)."""
+
+__version__ = "0.1.0"

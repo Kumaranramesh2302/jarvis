@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>JARVIS Companion</title>
+  <style>
+    body {
+      margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle, #0d1630, #050509);
+      color: #eef6ff; font-family: "Segoe UI", system-ui, sans-serif;
+      border: 1px solid rgba(0, 245, 255, 0.35); border-radius: 16px; overflow: hidden;
+    }
+    .bot { animation: f 3s ease-in-out infinite; }
+    @keyframes f { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    .row { display: flex; gap: 6px; margin-top: 10px; }
+    button {
+      padding: 5px 9px; font-size: 11px; border-radius: 999px;
+      border: 1px solid rgba(0,191,255,0.4); background: rgba(8,13,27,0.85); color: #eef6ff; cursor: pointer;
+    }
+    .note { font-size: 9px; color: #849cb8; margin-top: 8px; text-align: center; padding: 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="bot">
+    <svg width="88" height="88" viewBox="0 0 80 80">
+      <rect x="6" y="28" width="10" height="20" rx="5" fill="#FF1744"/>
+      <rect x="64" y="28" width="10" height="20" rx="5" fill="#00BFFF"/>
+      <rect x="14" y="16" width="52" height="40" rx="18" fill="#0c152b" stroke="#00F5FF" stroke-width="2.5"/>
+      <rect x="20" y="24" width="40" height="24" rx="10" fill="#050509"/>
+      <circle cx="32" cy="34" r="4.5" fill="#00F5FF"/>
+      <circle cx="48" cy="34" r="4.5" fill="#FF304F"/>
+      <path d="M 33 43 Q 40 48 47 43" fill="none" stroke="#FF304F" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="26" y="59" width="28" height="14" rx="7" fill="#0c152b" stroke="#FF304F" stroke-width="2"/>
+      <circle cx="40" cy="66" r="3.5" fill="#00F5FF"/>
+    </svg>
+  </div>
+  <div class="row">
+    <button onclick="this.textContent = this.textContent==='Mute' ? 'Unmute' : 'Mute'">Mute</button>
+    <button onclick="window.open('/', 'jarvis_main')">Expand</button>
+    <button onclick="window.close()">Close</button>
+  </div>
+  <div class="note">Web companion preview • Native always-on-top requires desktop overlay</div>
+</body>
+</html>

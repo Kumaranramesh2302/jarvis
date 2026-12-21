@@ -20,10 +20,30 @@ A modular, privacy-first Windows personal AI assistant powered by **Google Gemin
 
 ---
 
+## Architecture
+
+- `main.py` — CLI, `--doctor`, `--serve`, `--once`, `--voice` entry points
+- `jarvis/core/` — `JarvisConfig`, `JarvisBrain`, `ConversationManager`, `LanguageAnalyzer`
+- `jarvis/intelligence/` — `GeminiProvider`, `CloudProvider`, `LocalProvider`, `MockProvider`, `ModelRouter`
+- `jarvis/assistant/` — `ActionExecutionEngine`, `PersonalAssistantCoordinator`, `route_natural_command`
+- `jarvis/os/` — `WindowsControlAgent`, `gui_input.py` (Win32 `SendInput` & foreground verification)
+- `jarvis/browser/` — `SafeBrowserController` (Chrome discovery, window activation, CDP probe)
+- `jarvis/voice/` — `HandsFreeVoiceService` (silence-based VAD + Windows SAPI TTS)
+- `jarvis/desktop/` — `JarvisDesktopApp` (`tkinter` holographic orb + dashboard)
+- `jarvis/web/` — `app.html` & `companion.html`
+- `jarvis/backend/` — `ThreadingHTTPServer` REST API, `AuthStore`, `SupabaseClient` (`JARVIS-PRODUCTION` isolated)
+- `jarvis/integrations/` — `GoogleOAuthAdapter` (minimal read/draft scopes)
+- `jarvis/autonomous/` — `AutonomousExecutionManager`, `AutonomousDevLoop`, `Stage141Orchestrator`, `AutonomousEngineeringEngine`
+- `jarvis/security/` — `PermissionManager` (least-privilege 7-category permissions)
+- `supabase/` — Database schemas & migrations
+- `tests/` — Automated unit & integration test suite (**269/269 passing**)
+
+---
+
 ## Setup & Installation
 
 1. **Python:** Python 3.11+ on Windows 10/11.
-2. **Optional Audio Dependencies:**
+2. **Optional Audio Dependencies** (for local mic capture & STT):
    ```powershell
    pip install sounddevice SpeechRecognition numpy
    ```
@@ -34,11 +54,15 @@ A modular, privacy-first Windows personal AI assistant powered by **Google Gemin
    JARVIS_GEMINI_API_KEY=<your-google-ai-studio-key>
    ```
 
+---
+
 ## Launchers
 
-- **Native Desktop App:** `run_jarvis_desktop.bat`
-- **Web App (`http://127.0.0.1:8000`):** `run_jarvis_app.bat`
+- **Native Desktop App:** Double-click `run_jarvis_desktop.bat` (or `python -m jarvis.desktop.desktop_agent`)
+- **Web App (`http://127.0.0.1:8000`):** Double-click `run_jarvis_app.bat` (or `python main.py --serve --port 8000`)
 - **Diagnostics:** `python main.py --doctor --offline`
+
+---
 
 ## Testing
 
@@ -46,3 +70,12 @@ A modular, privacy-first Windows personal AI assistant powered by **Google Gemin
 python -B -m unittest discover -s tests -q
 ```
 Last verified full run: **269/269 passed (`OK`)**.
+
+---
+
+## Security & Privacy
+
+- API keys are stored only in gitignored `.env` and sent via `x-goog-api-key` headers.
+- Least-privilege `PermissionManager` gates `application`, `file`, `browser`, `screen`, `input`, `voice`, and `system` actions.
+- Destructive file deletion requires explicit user approval.
+- Zero-cost Free Tier enforcement: `QuotaExceededError` hard-stops on HTTP `429` with no paid fallback.

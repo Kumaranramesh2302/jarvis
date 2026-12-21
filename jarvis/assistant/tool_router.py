@@ -57,4 +57,9 @@ def route_natural_command(
             return {"executed": False, "reason": "Permission 'browser' denied."}
         return {"executed": True, "tool": "build_search_url", "result": coordinator.browser.build_search_url(text)}
 
+    if any(k in low for k in ("notepad", "open notepad", "நோட்பேட்")):
+        if not perms.is_allowed("application"):
+            return {"executed": False, "reason": "Permission 'application' denied."}
+        return {"executed": True, "tool": "launch_app", "result": coordinator.windows.launch_app("notepad")}
+
     return {"executed": False, "tool": None, "reason": "No local tool matched; route to Gemini chat."}
