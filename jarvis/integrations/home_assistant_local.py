@@ -55,3 +55,29 @@ class HomeAssistantLocalAdapter:
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
+
+    def call_service(
+        self, domain: str, service: str, entity_id: str, extra: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """Invoke a local Home Assistant service (e.g. light.turn_on)."""
+        st = self.status()
+        if not st.reachable:
+            return {"ok": False, "reason": st.reason}
+        payload: Dict[str, Any] = {"entity_id": entity_id}
+        if extra:
+            payload.update(extra)
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base_url}/api/services/{domain}/{service}",
+            data=data,
+            headers={
+                "Authorization": f"Bearer {self._token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return {"ok": resp.status in (200, 201), "status": resp.status}
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return {"ok": False, "reason": f"Service call failed: {exc}"}
