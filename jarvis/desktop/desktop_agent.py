@@ -17,6 +17,7 @@ from jarvis.assistant.coordinator import PersonalAssistantCoordinator
 from jarvis.assistant.tool_router import route_natural_command
 from jarvis.backend.server import JarvisAppState, create_server
 from jarvis.core.config import JarvisConfig
+from jarvis.desktop.single_instance import SingleInstanceGuard
 from jarvis.integrations.google_oauth import GoogleOAuthAdapter
 from jarvis.security.permissions import PermissionManager
 from jarvis.voice.hands_free import HandsFreeVoiceService, VoiceState
@@ -76,6 +77,7 @@ class JarvisDesktopApp:
         self.google_oauth = GoogleOAuthAdapter()
         self._server = None
         self._server_thread: Optional[threading.Thread] = None
+        self._instance_guard = SingleInstanceGuard()
         self._greeted = False
         self._paused = False
         self._current_view = "Home"
@@ -267,15 +269,31 @@ class JarvisDesktopApp:
                     on_state=lambda st: root.after(0, lambda s=st: set_voice_state(s)),
                 )
 
+        def open_floating_companion() -> None:
+            comp = tk.Toplevel(root)
+            comp.overrideredirect(True)
+            comp.attributes("-topmost", True)
+            comp.configure(bg=BG_PANEL, highlightbackground=CYAN, highlightthickness=1)
+            sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+            comp.geometry(f"190x110+{sw - 210}+{sh - 160}")
+            tk.Label(comp, text="J.A.R.V.I.S", fg=CYAN, bg=BG_PANEL, font=("Segoe UI", 9, "bold")).pack(pady=(8, 4))
+            row = tk.Frame(comp, bg=BG_PANEL)
+            row.pack()
+            _btn(row, "Mute", toggle_mute).pack(side="left", padx=2)
+            _btn(row, "Open", lambda: (comp.destroy(), root.deiconify())).pack(side="left", padx=2)
+            _btn(row, "×", comp.destroy, fg=ERR_RED).pack(side="left", padx=2)
+
         def on_close() -> None:
             self.voice.stop_always_on()
             self.stop_backend()
+            self._instance_guard.release()
             root.destroy()
 
         mute_btn = _btn(controls, "Mute", toggle_mute)
         mute_btn.pack(side="left", padx=6)
         pause_btn = _btn(controls, "Pause", toggle_pause)
         pause_btn.pack(side="left", padx=6)
+        _btn(controls, "Float", open_floating_companion, fg=CYAN).pack(side="left", padx=6)
         _btn(controls, "Stop Speech", lambda: self.voice.interrupt(), fg=WARN_AMBER).pack(side="left", padx=6)
         _btn(controls, "Exit", on_close, fg=ERR_RED).pack(side="left", padx=6)
 
