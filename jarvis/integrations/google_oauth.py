@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -141,6 +144,57 @@ class GoogleOAuthAdapter:
             "https://www.googleapis.com/calendar/v3/calendars/primary/events",
             {"maxResults": str(max(1, min(25, max_results))), "singleEvents": "true", "orderBy": "startTime"},
         )
+
+    @staticmethod
+    def generate_pkce_pair() -> Dict[str, str]:
+        """Generate RFC 7636 PKCE verifier and S256 challenge for Desktop OAuth."""
+        verifier = secrets.token_urlsafe(64)
+        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+        challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+        return {"code_verifier": verifier, "code_challenge": challenge, "code_challenge_method": "S256"}
+
+    def build_authorization_url(
+        self,
+        client_id: str,
+        redirect_uri: str = "http://127.0.0.1:8765/callback",
+        services: Optional[List[str]] = None,
+    ) -> Dict[str, str]:
+        """Build official Google OAuth 2.0 consent URL with PKCE (never stores passwords)."""
+        chosen = services or ["gmail_read", "gmail_draft"]
+        scopes = " ".join(MINIMAL_GOOGLE_SCOPES[s] for s in chosen if s in MINIMAL_GOOGLE_SCOPES)
+        pkce = self.generate_pkce_pair()
+        state = secrets.token_urlsafe(24)
+        params = {
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": scopes,
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,
+            "code_challenge": pkce["code_challenge"],
+            "code_challenge_method": pkce["code_challenge_method"],
+        }
+        return {
+            "auth_url": f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}",
+            "state": state,
+            "code_verifier": pkce["code_verifier"],
+        }
+
+    def create_gmail_draft(self, to_addr: str, subject: str, body_text: str) -> Dict[str, Any]:
+        """Create a Gmail draft (never sends email without explicit user approval)."""
+        tok = self._load_access_token()
+        raw_mime = f"To: {to_addr}\r\nSubject: {subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body_text}"
+        encoded = base64.urlsafe_b64encode(raw_mime.encode("utf-8")).decode("ascii")
+        payload = json.dumps({"message": {"raw": encoded}}).encode("utf-8")
+        req = urllib.request.Request(
+            "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+            data=payload,
+            headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
 
     def revoke_local_token(self) -> Dict[str, Any]:
         """Revoke stored OAuth token remotely (best-effort) and remove local file."""
