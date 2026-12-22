@@ -2,10 +2,31 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import threading
+import time
 from enum import Enum
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional, Sequence
+
+logger = logging.getLogger("jarvis.voice.hands_free")
+
+
+def normalize_language_code(language: str) -> str:
+    """Map user-friendly language names to Google STT BCP-47 tags."""
+    key = (language or "en-IN").strip().lower()
+    mapping = {
+        "en": "en-IN",
+        "english": "en-IN",
+        "en-in": "en-IN",
+        "en-us": "en-US",
+        "ta": "ta-IN",
+        "tamil": "ta-IN",
+        "ta-in": "ta-IN",
+        "tanglish": "en-IN",
+        "auto": "en-IN",
+    }
+    return mapping.get(key, language or "en-IN")
 
 
 class VoiceState(str, Enum):
@@ -26,14 +47,75 @@ class HandsFreeVoiceService:
     def __init__(self) -> None:
         self.state = VoiceState.IDLE
         self.muted = False
+        self.last_error: Optional[str] = None
+        self.last_timings: Dict[str, float] = {}
         self._tts_proc: Optional[subprocess.Popen[bytes]] = None
+        self._sapi_worker: Optional[subprocess.Popen[str]] = None
+        self._sapi_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._loop_thread: Optional[threading.Thread] = None
         self._recognizer = None
 
-    def speak(self, text: str) -> None:
+    def warm_tts(self) -> bool:
+        """Start a single reusable Windows SAPI PowerShell worker to eliminate cold starts."""
+        with self._sapi_lock:
+            if self._sapi_worker is not None and self._sapi_worker.poll() is None:
+                return True
+            script = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "while (($line = [Console]::In.ReadLine()) -ne $null) { "
+                "if ($line -eq '__EXIT__') { break }; "
+                "if ($line -eq '__STOP__') { $s.SpeakAsyncCancelAll(); continue }; "
+                "$s.Speak($line); "
+                "[Console]::Out.WriteLine('__DONE__'); [Console]::Out.Flush() }"
+            )
+            try:
+                self._sapi_worker = subprocess.Popen(
+                    ["powershell", "-NoProfile", "-Command", script],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    encoding="utf-8",
+                    bufsize=1,
+                )
+                return True
+            except Exception as exc:
+                self.last_error = f"warm_tts: {type(exc).__name__}: {exc}"
+                logger.warning("Failed to start warm SAPI worker: %s", self.last_error)
+                self._sapi_worker = None
+                return False
+
+    def shutdown_tts(self) -> None:
+        """Cleanly terminate the warm SAPI worker on app exit."""
+        with self._sapi_lock:
+            proc = self._sapi_worker
+            self._sapi_worker = None
+        if proc is not None and proc.poll() is None:
+            try:
+                if proc.stdin:
+                    proc.stdin.write("__EXIT__\n")
+                    proc.stdin.flush()
+                proc.wait(timeout=1.5)
+            except Exception:
+                proc.terminate()
+
+    def speak(
+        self,
+        text: str,
+        *,
+        enable_barge_in: bool = False,
+        barge_in_threshold: int = 900,
+        sample_rate: int = 16000,
+    ) -> bool:
+        """Speak text via Windows SAPI; optionally monitor mic for voice barge-in.
+
+        Returns True if playback was interrupted by barge-in/stop, False otherwise.
+        """
         self.interrupt()
         self.state = VoiceState.SPEAKING
+        t0 = time.perf_counter()
         safe_text = text.replace('"', "'")
         ps_cmd = (
             "Add-Type -AssemblyName System.Speech; "
@@ -44,10 +126,43 @@ class HandsFreeVoiceService:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        self._tts_proc.wait()
-        self._tts_proc = None
+        self.last_timings["tts_start_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        interrupted = False
+
+        if enable_barge_in and not self.muted:
+            try:
+                import numpy as np
+                import sounddevice as sd
+
+                chunk_samples = int(0.15 * sample_rate)
+                consecutive_hits = 0
+                with sd.InputStream(samplerate=sample_rate, channels=1, dtype="int16") as stream:
+                    while self._tts_proc is not None and self._tts_proc.poll() is None:
+                        if self._stop_event.is_set() or self.muted:
+                            self.interrupt()
+                            interrupted = True
+                            break
+                        data, _ = stream.read(chunk_samples)
+                        peak = int(np.abs(data).max()) if len(data) else 0
+                        if peak >= barge_in_threshold:
+                            consecutive_hits += 1
+                            if consecutive_hits >= 2:
+                                self.interrupt()
+                                interrupted = True
+                                break
+                        else:
+                            consecutive_hits = 0
+            except Exception as exc:
+                self.last_error = f"barge_in_monitor: {type(exc).__name__}: {exc}"
+                logger.warning("Barge-in monitor unavailable: %s", self.last_error)
+
+        if self._tts_proc is not None:
+            self._tts_proc.wait()
+            self._tts_proc = None
         if self.state == VoiceState.SPEAKING:
             self.state = VoiceState.IDLE
+        self.last_timings["tts_total_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        return interrupted
 
     def interrupt(self) -> None:
         """Immediately stop active TTS playback (barge-in)."""
@@ -71,9 +186,10 @@ class HandsFreeVoiceService:
         sample_rate: int = 16000,
         language: str = "en-IN",
         *,
-        silence_timeout_s: float = 0.9,
+        silence_timeout_s: float = 0.7,
         max_duration_s: float = 8.0,
-        energy_threshold: int = 120,
+        energy_threshold: int = 350,
+        fallback_languages: Sequence[str] = ("ta-IN",),
     ) -> str:
         """Capture real mic audio with silence-based VAD and transcribe via SpeechRecognition."""
         if self.muted:
@@ -82,10 +198,11 @@ class HandsFreeVoiceService:
         import sounddevice as sd
         import speech_recognition as sr
 
-        chunk_samples = int(0.2 * sample_rate)
-        max_chunks = max(1, int(max(duration_s, max_duration_s) / 0.2))
-        silence_chunks_limit = max(1, int(silence_timeout_s / 0.2))
+        chunk_samples = int(0.15 * sample_rate)
+        max_chunks = max(1, int(max(duration_s, max_duration_s) / 0.15))
+        silence_chunks_limit = max(1, int(silence_timeout_s / 0.15))
 
+        t_cap = time.perf_counter()
         self.state = VoiceState.LISTENING
         chunks = []
         speech_started = False
@@ -108,6 +225,7 @@ class HandsFreeVoiceService:
                     if silence_chunks >= silence_chunks_limit:
                         break
 
+        self.last_timings["capture_ms"] = round((time.perf_counter() - t_cap) * 1000, 2)
         if not speech_started or not chunks:
             self.state = VoiceState.IDLE
             return ""
@@ -118,13 +236,27 @@ class HandsFreeVoiceService:
         if self._recognizer is None:
             self._recognizer = sr.Recognizer()
         rec = self._recognizer
+
+        primary_lang = normalize_language_code(language)
+        candidates = [primary_lang] + [
+            normalize_language_code(l) for l in fallback_languages if normalize_language_code(l) != primary_lang
+        ]
+        t_stt = time.perf_counter()
         try:
-            text = rec.recognize_google(audio, language=language)
-            return text.strip()
-        except sr.UnknownValueError:
+            for lang_code in candidates:
+                try:
+                    text = rec.recognize_google(audio, language=lang_code)
+                    if text and text.strip():
+                        self.last_timings["stt_ms"] = round((time.perf_counter() - t_stt) * 1000, 2)
+                        return text.strip()
+                except sr.UnknownValueError:
+                    continue
+            self.last_timings["stt_ms"] = round((time.perf_counter() - t_stt) * 1000, 2)
             return ""
         except Exception as exc:
             self.state = VoiceState.ERROR
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("Speech recognition failed: %s", self.last_error)
             raise RuntimeError(f"Speech recognition failed: {exc}") from exc
 
     def start_always_on(
@@ -152,7 +284,10 @@ class HandsFreeVoiceService:
                         if self.state == VoiceState.SPEAKING:
                             self.interrupt()
                         on_utterance(text)
-                except Exception:
+                except Exception as exc:
+                    self.last_error = f"{type(exc).__name__}: {exc}"
+                    logger.warning("Hands-free voice loop error: %s", self.last_error)
+                    self.state = VoiceState.ERROR
                     if on_state:
                         on_state(VoiceState.ERROR)
                     self._stop_event.wait(0.5)

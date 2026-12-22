@@ -426,14 +426,20 @@ class JarvisDesktopApp:
                         else f"Done: {routed.get('tool')}."
                     )
                 else:
-                    reply_text = asyncio.run(self.state.hub.brain.respond(transcript)).text
-            self.voice.speak(reply_text)
+                    reply_text = asyncio.run(
+                        asyncio.wait_for(self.state.hub.brain.respond(transcript), timeout=15.0)
+                    ).text
+            if transcript.strip().lower() in ("stop", "jarvis stop", "be quiet", "quiet"):
+                self.voice.interrupt()
+                return
+            self.voice.speak(reply_text, enable_barge_in=True)
 
         def startup_voice() -> None:
+            self.voice.warm_tts()
             greeting = self.speak_greeting_once()
             if greeting:
                 root.after(0, lambda: set_voice_state(VoiceState.SPEAKING))
-                self.voice.speak(greeting)
+                self.voice.speak(greeting, enable_barge_in=True)
             self.voice.start_always_on(
                 on_utterance=handle_voice_utterance,
                 on_state=lambda st: root.after(0, lambda s=st: set_voice_state(s)),
