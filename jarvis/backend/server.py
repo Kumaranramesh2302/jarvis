@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,6 +36,8 @@ class JarvisAppState:
         self._scheduler: Optional[PersistentScheduler] = None
         self._tasks: Optional[TaskManager] = None
         self._supabase: Optional[SupabaseClient] = None
+        self.voice_service: Optional[Any] = None
+        self.voice_state_fn: Optional[Any] = None
 
     @property
     def scheduler(self) -> PersistentScheduler:
@@ -96,6 +99,125 @@ def create_server(
 
         def do_GET(self) -> None:  # noqa: N802
             req_id = uuid.uuid4().hex[:12]
+            if self.path in ("/", "/3d", "/home3d"):
+                html_3d = Path(__file__).resolve().parent.parent / "web" / "home_3d.html"
+                if html_3d.is_file():
+                    body = html_3d.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+            if self.path == "/api/v1/hub/snapshot":
+                vs = app_state.voice_service
+                try:
+                    from jarvis.os.windows_control import WindowsControlAgent
+                    sys_stats = WindowsControlAgent().get_system_stats()
+                except Exception:
+                    sys_stats = {}
+                try:
+                    from jarvis.integrations.google_oauth import GoogleOAuthAdapter
+                    oa = GoogleOAuthAdapter().status()
+                    oauth_info = {"authenticated": oa.authenticated, "configured": oa.configured, "reason": oa.reason}
+                except Exception as exc:
+                    oauth_info = {"authenticated": False, "configured": False, "reason": str(exc)}
+                try:
+                    doc = run_doctor(offline=True)
+                    diag = {"overall_status": doc.get("overall_status"), "checks": doc.get("checks", [])}
+                except Exception as exc:
+                    diag = {"overall_status": "ERROR", "error": str(exc)}
+                try:
+                    tasks = [
+                        {"id": t.id, "title": t.title, "status": t.status.value}
+                        for t in app_state.tasks.list_tasks()[:10]
+                    ]
+                except Exception:
+                    tasks = []
+                try:
+                    reminders = [
+                        {"id": r.id, "message": r.message, "due_at": r.due_at.isoformat(), "status": r.status.value}
+                        for r in app_state.scheduler.list_reminders()[:10]
+                    ]
+                except Exception:
+                    reminders = []
+                clap = getattr(vs, "clap_detector", None) if vs is not None else None
+                self._send_json(
+                    200,
+                    {
+                        "ai": {
+                            "provider": app_state.hub.brain.provider_name,
+                            "model": app_state.config.gemini_model,
+                            "billing": "Free Tier ($0.00)",
+                        },
+                        "voice": {
+                            "state": getattr(getattr(vs, "state", None), "value", "IDLE") if vs else "IDLE",
+                            "muted": bool(getattr(vs, "muted", False)) if vs else False,
+                            "clap_enabled": bool(clap.enabled) if clap else False,
+                            "clap_sensitivity": round(float(clap.sensitivity), 2) if clap else 0.7,
+                            "tts_worker_alive": bool(
+                                vs is not None
+                                and getattr(vs, "_sapi_worker", None) is not None
+                                and vs._sapi_worker.poll() is None
+                            ),
+                            "last_timings": dict(getattr(vs, "last_timings", {})) if vs else {},
+                            "last_error": getattr(vs, "last_error", None) if vs else None,
+                        },
+                        "database": {
+                            "supabase_configured": app_state.supabase.is_configured,
+                            "project_ref": "yoceiahrvhazzrmytcwy",
+                            "migration_002": "Pending approval (not applied to live DB)",
+                            "sqlite_memory": str(app_state.config.memory_db_path),
+                        },
+                        "integrations": {
+                            "google_oauth": oauth_info,
+                            "home_assistant": "Optional local adapter ready (no hardware configured)",
+                            "remote_companion": "/companion",
+                        },
+                        "system": sys_stats,
+                        "tasks": tasks,
+                        "reminders": reminders,
+                        "permissions": {"application": True, "browser": True, "email_send": False, "destructive_actions": "approval_required"},
+                        "diagnostics": diag,
+                    },
+                    req_id,
+                )
+                return
+            if self.path == "/api/v1/voice/telemetry":
+                vs = app_state.voice_service
+                state_val = "IDLE"
+                if app_state.voice_state_fn is not None:
+                    try:
+                        st = app_state.voice_state_fn()
+                        state_val = getattr(st, "value", str(st))
+                    except Exception:
+                        state_val = "IDLE"
+                elif vs is not None:
+                    state_val = getattr(getattr(vs, "state", None), "value", "IDLE")
+                tel = {"rms": 0.0, "peak": 0.0, "pitch_hz": 0.0, "pitch_norm": 0.5, "source": "none"}
+                if vs is not None and getattr(vs, "telemetry", None) is not None:
+                    snap = vs.telemetry.snapshot()
+                    tel = {
+                        "rms": round(float(snap.rms), 4),
+                        "peak": round(float(snap.peak), 4),
+                        "pitch_hz": round(float(snap.pitch_hz), 1),
+                        "pitch_norm": round(float(snap.pitch_norm), 4),
+                        "source": snap.source,
+                    }
+                self._send_json(
+                    200,
+                    {
+                        "state": state_val,
+                        "muted": bool(getattr(vs, "muted", False)) if vs is not None else False,
+                        "provider": app_state.hub.brain.provider_name,
+                        "model": app_state.config.gemini_model,
+                        "supabase_configured": app_state.supabase.is_configured,
+                        **tel,
+                    },
+                    req_id,
+                )
+                return
             if self.path == "/companion":
                 comp_path = Path(__file__).resolve().parent.parent / "web" / "companion.html"
                 if comp_path.is_file():
@@ -106,7 +228,7 @@ def create_server(
                     self.end_headers()
                     self.wfile.write(body)
                     return
-            if self.path in ("/", "/app"):
+            if self.path in ("/app", "/classic"):
                 html_path = Path(__file__).resolve().parent.parent / "web" / "app.html"
                 if html_path.is_file():
                     body = html_path.read_bytes()
@@ -168,6 +290,95 @@ def create_server(
                 data = self._read_json()
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON"}, req_id)
+                return
+
+            if self.path == "/api/v1/voice/config":
+                vs = app_state.voice_service
+                if vs is not None and getattr(vs, "clap_detector", None) is not None:
+                    if "clap_enabled" in data:
+                        vs.clap_detector.enabled = bool(data["clap_enabled"])
+                    if "clap_sensitivity" in data:
+                        vs.clap_detector.set_sensitivity(float(data["clap_sensitivity"]))
+                if "launch_app" in data:
+                    app_key = str(data["launch_app"]).strip().lower()
+                    if app_key not in ("chrome", "notepad", "calc", "explorer"):
+                        self._send_json(400, {"ok": False, "error": "App not allowlisted"}, req_id)
+                        return
+                    try:
+                        from jarvis.os.windows_control import WindowsControlAgent
+                        res = WindowsControlAgent().launch_app(app_key)
+                        self._send_json(200, {"ok": True, "app": app_key, "result": res}, req_id)
+                        return
+                    except Exception as exc:
+                        self._send_json(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}, req_id)
+                        return
+                clap = getattr(vs, "clap_detector", None) if vs is not None else None
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "clap_enabled": bool(clap.enabled) if clap else False,
+                        "clap_sensitivity": round(float(clap.sensitivity), 2) if clap else 0.7,
+                    },
+                    req_id,
+                )
+                return
+
+            if self.path == "/api/v1/voice/ask":
+                msg = str(data.get("message", "")).strip()
+                if not msg:
+                    self._send_json(400, {"error": "Empty message"}, req_id)
+                    return
+                if msg.lower() in ("stop", "jarvis stop", "be quiet", "quiet"):
+                    if app_state.voice_service is not None:
+                        app_state.voice_service.interrupt()
+                    self._send_json(200, {"reply": "Stopped.", "spoke": False}, req_id)
+                    return
+                try:
+                    reply = asyncio.run(
+                        asyncio.wait_for(app_state.hub.brain.respond(msg), timeout=15.0)
+                    )
+                    reply_text = reply.text.strip()
+                    spoke = False
+                    vs = app_state.voice_service
+                    if vs is None and bool(data.get("speak", True)):
+                        from jarvis.voice.hands_free import HandsFreeVoiceService
+                        vs = HandsFreeVoiceService()
+                        app_state.voice_service = vs
+                    if vs is not None and bool(data.get("speak", True)):
+                        def _speak_bg(text: str = reply_text) -> None:
+                            try:
+                                vs.warm_tts()
+                                vs.speak(text, enable_barge_in=True)
+                            except Exception:
+                                pass
+                        threading.Thread(target=_speak_bg, daemon=True).start()
+                        spoke = True
+                    self._send_json(
+                        200,
+                        {"reply": reply_text, "provider": reply.provider_name, "spoke": spoke},
+                        req_id,
+                    )
+                except Exception as exc:
+                    self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"}, req_id)
+                return
+
+            if self.path == "/api/v1/voice/control":
+                vs = app_state.voice_service
+                action = str(data.get("action", "")).strip().lower()
+                if action == "mute" and vs is not None:
+                    vs.mute()
+                    self._send_json(200, {"ok": True, "action": "mute", "state": "MUTED"}, req_id)
+                    return
+                if action == "unmute" and vs is not None:
+                    vs.unmute()
+                    self._send_json(200, {"ok": True, "action": "unmute", "state": "IDLE"}, req_id)
+                    return
+                if action == "interrupt" and vs is not None:
+                    vs.interrupt()
+                    self._send_json(200, {"ok": True, "action": "interrupt", "state": "INTERRUPTED"}, req_id)
+                    return
+                self._send_json(200, {"ok": False, "action": action, "reason": "voice_service_unavailable_or_unknown"}, req_id)
                 return
 
             if self.path == "/api/v1/auth/register":

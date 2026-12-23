@@ -9,6 +9,8 @@ import time
 from enum import Enum
 from typing import Callable, Dict, Optional, Sequence
 
+from jarvis.voice.clap_detector import ClapDetector
+
 logger = logging.getLogger("jarvis.voice.hands_free")
 
 
@@ -52,6 +54,13 @@ class HandsFreeVoiceService:
         self._tts_proc: Optional[subprocess.Popen[bytes]] = None
         self._sapi_worker: Optional[subprocess.Popen[str]] = None
         self._sapi_lock = threading.Lock()
+        self.clap_detector = ClapDetector(enabled=True, sensitivity=0.7, debounce_seconds=1.2)
+        self.telemetry: Optional[object] = None
+        try:
+            from jarvis.desktop.audio_visualizer import AudioTelemetryTracker
+            self.telemetry = AudioTelemetryTracker()
+        except Exception:
+            self.telemetry = None
         self._stop_event = threading.Event()
         self._loop_thread: Optional[threading.Thread] = None
         self._recognizer = None
@@ -115,8 +124,67 @@ class HandsFreeVoiceService:
         """
         self.interrupt()
         self.state = VoiceState.SPEAKING
+        self.clap_detector.set_tts_active(True)
         t0 = time.perf_counter()
-        safe_text = text.replace('"', "'")
+        safe_text = text.replace('"', "'").replace("\n", " ").replace("\r", " ")
+        interrupted = False
+
+        # Prefer persistent warm SAPI worker when available
+        if self._sapi_worker is not None and self._sapi_worker.poll() is None and self._sapi_worker.stdin:
+            worker = self._sapi_worker
+            try:
+                worker.stdin.write(f"{safe_text}\n")
+                worker.stdin.flush()
+                self.last_timings["tts_start_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+                done_evt = threading.Event()
+
+                def _wait_done() -> None:
+                    try:
+                        if worker.stdout:
+                            worker.stdout.readline()
+                    finally:
+                        done_evt.set()
+
+                waiter = threading.Thread(target=_wait_done, daemon=True)
+                waiter.start()
+
+                if enable_barge_in and not self.muted:
+                    try:
+                        import numpy as np
+                        import sounddevice as sd
+
+                        chunk_samples = int(0.15 * sample_rate)
+                        consecutive_hits = 0
+                        with sd.InputStream(samplerate=sample_rate, channels=1, dtype="int16") as stream:
+                            while not done_evt.is_set():
+                                if self._stop_event.is_set() or self.muted:
+                                    self.interrupt()
+                                    interrupted = True
+                                    break
+                                data, _ = stream.read(chunk_samples)
+                                peak = int(np.abs(data).max()) if len(data) else 0
+                                if peak >= barge_in_threshold:
+                                    consecutive_hits += 1
+                                    if consecutive_hits >= 2:
+                                        self.interrupt()
+                                        interrupted = True
+                                        break
+                                else:
+                                    consecutive_hits = 0
+                    except Exception as exc:
+                        self.last_error = f"barge_in_monitor: {type(exc).__name__}: {exc}"
+                        logger.warning("Barge-in monitor unavailable: %s", self.last_error)
+
+                done_evt.wait(timeout=30.0)
+                if self.state == VoiceState.SPEAKING:
+                    self.state = VoiceState.IDLE
+                self.clap_detector.set_tts_active(False)
+                self.last_timings["tts_total_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+                return interrupted
+            except Exception as exc:
+                self.last_error = f"warm_tts_speak: {type(exc).__name__}: {exc}"
+                logger.warning("Warm SAPI worker failed, falling back: %s", self.last_error)
+
         ps_cmd = (
             "Add-Type -AssemblyName System.Speech; "
             f'(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak("{safe_text}")'
@@ -127,7 +195,6 @@ class HandsFreeVoiceService:
             stderr=subprocess.DEVNULL,
         )
         self.last_timings["tts_start_ms"] = round((time.perf_counter() - t0) * 1000, 2)
-        interrupted = False
 
         if enable_barge_in and not self.muted:
             try:
@@ -159,6 +226,7 @@ class HandsFreeVoiceService:
         if self._tts_proc is not None:
             self._tts_proc.wait()
             self._tts_proc = None
+        self.clap_detector.set_tts_active(False)
         if self.state == VoiceState.SPEAKING:
             self.state = VoiceState.IDLE
         self.last_timings["tts_total_ms"] = round((time.perf_counter() - t0) * 1000, 2)
@@ -170,6 +238,15 @@ class HandsFreeVoiceService:
             self._tts_proc.terminate()
             self._tts_proc = None
             self.state = VoiceState.INTERRUPTED
+        with self._sapi_lock:
+            worker = self._sapi_worker
+            if worker is not None and worker.poll() is None and self.state == VoiceState.SPEAKING:
+                try:
+                    worker.terminate()
+                except Exception:
+                    pass
+                self._sapi_worker = None
+                self.state = VoiceState.INTERRUPTED
 
     def mute(self) -> None:
         self.muted = True
@@ -213,6 +290,13 @@ class HandsFreeVoiceService:
                 if self.muted or self._stop_event.is_set():
                     break
                 data, _ = stream.read(chunk_samples)
+                if self.telemetry is not None:
+                    self.telemetry.update_from_pcm(data, sample_rate=sample_rate, source="mic")
+                if not speech_started and self.clap_detector.enabled:
+                    clap = self.clap_detector.process_frame(data.tobytes())
+                    if clap.detected:
+                        self.state = VoiceState.SPEECH_DETECTED
+                        return "__CLAP__"
                 peak = int(np.abs(data).max()) if len(data) else 0
                 if peak >= energy_threshold:
                     speech_started = True

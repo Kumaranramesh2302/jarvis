@@ -11,8 +11,8 @@ if not exist "%PYTHON_EXE%" (
 
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/v1/health' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }"
 if %errorlevel% equ 0 (
-    echo JARVIS is already running on http://127.0.0.1:8000
-    start "" http://127.0.0.1:8000
+    echo JARVIS 3D is already running on http://127.0.0.1:8000
+    where msedge >nul 2>nul && start "" msedge --app=http://127.0.0.1:8000 --window-size=1280,760 || start "" http://127.0.0.1:8000
     exit /b 0
 )
 
@@ -26,6 +26,6 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo JARVIS is healthy. Opening http://127.0.0.1:8000 ...
-start "" http://127.0.0.1:8000
+echo JARVIS 3D is healthy. Opening http://127.0.0.1:8000 ...
+where msedge >nul 2>nul && start "" msedge --app=http://127.0.0.1:8000 --window-size=1280,760 || start "" http://127.0.0.1:8000
 exit /b 0

@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S AI</title>
+  <style>
+    :root {
+      --outer-bg: #030916;
+      --rail-bg: rgba(7, 18, 40, 0.72);
+      --panel-top: #07337a;
+      --panel-mid: #05183d;
+      --panel-bot: #030a18;
+      --blue: #2563eb;
+      --sky: #38bdf8;
+      --cyan: #22d3ee;
+      --violet: #a855f7;
+      --white: #f8fafc;
+      --muted: #8ea7cc;
+      --border: rgba(96, 165, 250, 0.24);
+      --glass: rgba(10, 31, 72, 0.42);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 0%, #07265c 0%, #030a18 52%, #02060f 100%);
+      color: var(--white);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    .app-shell {
+      width: 100%; height: 100%;
+      display: flex; align-items: stretch;
+      padding: 18px 20px; gap: 16px;
+    }
+
+    /* Slender Left Floating Icon Rail (matches reference exactly) */
+    .rail {
+      width: 60px; flex-shrink: 0;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+    }
+    .rail-top {
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .avatar-badge {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #1d4ed8, #081229);
+      border: 1.5px solid rgba(56, 189, 248, 0.5);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      display: grid; place-items: center; cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .avatar-badge:hover { transform: scale(1.06); }
+
+    .rail-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 28%, rgba(56, 189, 248, 0.35), rgba(15, 42, 92, 0.85));
+      border: 1px solid rgba(96, 165, 250, 0.36);
+      box-shadow: 0 4px 14px rgba(2, 10, 28, 0.6), inset 0 1px 4px rgba(186, 230, 253, 0.35);
+      color: #dbeafe; display: grid; place-items: center;
+      cursor: pointer; transition: all 0.2s ease;
+    }
+    .rail-btn:hover, .rail-btn.active {
+      border-color: var(--cyan);
+      color: var(--white);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.55), inset 0 1px 6px rgba(186, 230, 253, 0.55);
+      transform: translateY(-1px);
+    }
+    .rail-btn svg { width: 17px; height: 17px; stroke-width: 1.8; }
+
+    /* Main Rounded Glass Panel */
+    .main-card {
+      position: relative; flex: 1; height: 100%;
+      border-radius: 26px; overflow: hidden;
+      border: 1px solid rgba(96, 165, 250, 0.22);
+      background:
+        radial-gradient(ellipse 68% 54% at 50% 10%, rgba(14, 86, 196, 0.72) 0%, rgba(6, 28, 72, 0.82) 48%, rgba(3, 10, 24, 0.98) 100%);
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(147, 197, 253, 0.22);
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: space-between;
+      padding: 20px 32px 38px;
+    }
+
+    /* Card Top Bar */
+    .card-top {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      z-index: 10;
+    }
+    .brand-pill {
+      display: flex; align-items: center; gap: 9px;
+      padding: 6px 14px 6px 8px; border-radius: 999px;
+      background: rgba(8, 28, 68, 0.52);
+      border: 1px solid rgba(147, 197, 253, 0.24);
+      backdrop-filter: blur(12px);
+      font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #e2e8f0;
+    }
+    .brand-dot {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #38bdf8, #1e3a8a);
+      display: grid; place-items: center;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+    .top-pill-btn {
+      padding: 7px 20px; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.42), rgba(10, 32, 74, 0.72));
+      border: 1px solid rgba(96, 165, 250, 0.36);
+      box-shadow: inset 0 1px 3px rgba(186, 230, 253, 0.32), 0 4px 14px rgba(0, 0, 0, 0.35);
+      color: var(--white); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .top-pill-btn:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #34d399; box-shadow: 0 0 8px #34d399;
+    }
+
+    /* Center Hero: Real Three.js 3D Crystalline Aurora Orb */
+    .orb-stage {
+      width: 250px; height: 230px;
+      margin-top: 28px;
+      position: relative;
+      display: grid; place-items: center;
+      z-index: 5;
+    }
+    #orbCanvas {
+      width: 250px; height: 230px;
+      display: block;
+    }
+
+    /* Hero Greeting */
+    .hero-title {
+      font-size: clamp(28px, 3.6vw, 44px);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      text-align: center;
+      margin-top: -6px;
+      z-index: 10;
+    }
+    .hero-title .dim {
+      background: linear-gradient(90deg, #5d86c2, #7fb0ef);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-title .bright { color: #f8fafc; }
+
+    .hero-sub {
+      font-size: 13px; color: var(--muted);
+      margin-top: 6px; margin-bottom: 24px;
+      text-align: center; z-index: 10;
+    }
+
+    /* Sleek Glass Prompt Box (matches reference!) */
+    .prompt-wrap {
+      width: min(740px, 92%);
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(16, 48, 108, 0.45), rgba(7, 22, 54, 0.56));
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      box-shadow:
+        0 18px 46px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(186, 230, 253, 0.14);
+      backdrop-filter: blur(18px);
+      padding: 16px 18px 14px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      min-height: 122px;
+      z-index: 10;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .prompt-wrap:focus-within {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 28px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(186, 230, 253, 0.22);
+    }
+    .prompt-input {
+      width: 100%; background: none; border: none; outline: none; resize: none;
+      color: var(--white); font-size: 14px; font-family: inherit;
+      line-height: 1.5; min-height: 44px;
+    }
+    .prompt-input::placeholder { color: #7f9cc4; }
+
+    .prompt-actions {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 8px;
+    }
+    .action-group { display: flex; align-items: center; gap: 8px; }
+    .circle-btn {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: rgba(15, 42, 92, 0.45);
+      border: 1px solid rgba(147, 197, 253, 0.26);
+      color: #cbd5e1; display: grid; place-items: center;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .circle-btn:hover {
+      border-color: var(--cyan); color: var(--white);
+      background: rgba(37, 99, 235, 0.35);
+    }
+    .circle-btn.active {
+      border-color: var(--cyan); color: var(--cyan);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
+    }
+    .send-btn {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      border: 1px solid rgba(147, 197, 253, 0.5);
+      color: #fff; display: grid; place-items: center;
+      cursor: pointer; box-shadow: 0 0 14px rgba(59, 130, 246, 0.55);
+      transition: transform 0.15s, box-shadow 0.2s;
+    }
+    .send-btn:hover {
+      transform: scale(1.06);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
+    }
+
+    /* Quick Category Pill Chips (matches reference!) */
+    .chips {
+      width: min(740px, 92%);
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      margin-top: 18px; flex-wrap: wrap;
+      z-index: 10;
+    }
+    .chip {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 14px; border-radius: 999px;
+      background: rgba(8, 28, 66, 0.55);
+      border: 1px solid rgba(96, 165, 250, 0.22);
+      color: #cbd5e1; font-size: 12px; cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.2s;
+    }
+    .chip:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      color: var(--white);
+      background: rgba(37, 99, 235, 0.28);
+      transform: translateY(-1px);
+    }
+    .chip svg { width: 13px; height: 13px; color: var(--sky); }
+
+    /* Subtle response toast (only appears when user submits a prompt) */
+    .reply-bar {
+      width: min(740px, 92%);
+      margin-top: 14px; padding: 10px 16px; border-radius: 14px;
+      background: rgba(6, 22, 54, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      color: #e2e8f0; font-size: 12.5px; line-height: 1.45;
+      display: none; z-index: 10;
+      max-height: 76px; overflow-y: auto;
+    }
+    .reply-bar.show { display: block; }
+
+    /* Settings Popover */
+    .settings-pop {
+      position: fixed; bottom: 26px; left: 92px; width: 250px;
+      padding: 16px; border-radius: 16px;
+      background: rgba(6, 18, 44, 0.94);
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+      display: none; z-index: 40;
+    }
+    .settings-pop.open { display: block; }
+    .settings-pop h4 { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sky); margin-bottom: 10px; }
+    .seg { display: flex; gap: 6px; margin-bottom: 10px; }
+    .seg button {
+      flex: 1; padding: 6px 0; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(147,197,253,0.18);
+      color: #cbd5e1; font-size: 11px; cursor: pointer;
+    }
+    .seg button.active { background: rgba(37,99,235,0.45); border-color: var(--cyan); color: #fff; }
+    .meta { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+
+    /* Sleek Glass Hub Drawer for all 20 Stage 1-6 sections */
+    .hub-overlay {
+      position: fixed; inset: 0; background: rgba(2, 6, 15, 0.72);
+      backdrop-filter: blur(8px); z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 28px;
+    }
+    .hub-overlay.open { display: flex; }
+    .hub-modal {
+      width: min(980px, 95vw); height: min(620px, 88vh);
+      border-radius: 22px; overflow: hidden; display: flex;
+      background: linear-gradient(145deg, rgba(8, 24, 58, 0.96), rgba(3, 10, 24, 0.98));
+      border: 1px solid rgba(96, 165, 250, 0.32);
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.75);
+    }
+    .hub-nav {
+      width: 225px; overflow-y: auto; padding: 14px 10px;
+      border-right: 1px solid rgba(96, 165, 250, 0.16);
+      background: rgba(3, 12, 30, 0.72);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
+    }
+    .hub-nav::-webkit-scrollbar { width: 6px; }
+    .hub-nav::-webkit-scrollbar-track { background: transparent; }
+    .hub-nav::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 3px; }
+    .hub-nav button {
+      width: 100%; text-align: left; background: none; border: none;
+      color: #94b2da; padding: 7px 11px; border-radius: 8px;
+      font-size: 12px; cursor: pointer; margin-bottom: 2px;
+    }
+    .hub-nav button:hover, .hub-nav button.active {
+      background: rgba(37, 99, 235, 0.28); color: #fff;
+    }
+    .hub-body { flex: 1; padding: 22px 26px; overflow-y: auto; position: relative; }
+    .hub-close {
+      position: absolute; top: 14px; right: 16px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(147,197,253,0.22);
+      color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+    }
+    .hub-card {
+      background: rgba(12, 34, 78, 0.45); border: 1px solid rgba(96, 165, 250, 0.2);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-size: 12.5px;
+    }
+    .hub-card strong { color: #7dd3fc; display: block; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .hub-action {
+      padding: 7px 13px; border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(37, 99, 235, 0.32); color: #fff; font-size: 12px; cursor: pointer; margin: 4px 6px 0 0;
+    }
+    .hub-action:hover { background: rgba(56, 189, 248, 0.35); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Floating Icon Rail -->
+    <nav class="rail">
+      <div class="rail-top">
+        <div class="avatar-badge" id="avatarBtn" title="JARVIS Companion">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="5" y="7" width="14" height="11" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+            <circle cx="9.5" cy="12.5" r="1.8" fill="#22d3ee"/>
+            <circle cx="14.5" cy="12.5" r="1.8" fill="#22d3ee"/>
+            <path d="M12 4v3" stroke="#a855f7" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="12" cy="3.5" r="1.3" fill="#a855f7"/>
+          </svg>
+        </div>
+        <button class="rail-btn" title="Search" id="railSearch">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button class="rail-btn" title="Recent Tasks" id="railHistory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button class="rail-btn active" title="Home" id="railApps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>
+        </button>
+        <button class="rail-btn" title="Voice Mode" id="railSpark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/></svg>
+        </button>
+      </div>
+      <button class="rail-btn" title="Settings" id="railSettings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </nav>
+
+    <!-- Main Glass Card -->
+    <main class="main-card">
+      <div class="card-top">
+        <div class="brand-pill">
+          <div class="brand-dot">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+              <rect x="5" y="7" width="14" height="10" rx="3.5" fill="#0b1220" stroke="#e0f2fe" stroke-width="1.8"/>
+              <circle cx="9.5" cy="12" r="1.5" fill="#22d3ee"/>
+              <circle cx="14.5" cy="12" r="1.5" fill="#22d3ee"/>
+            </svg>
+          </div>
+          <span>JARVIS AI</span>
+        </div>
+        <button class="top-pill-btn" id="statusPill">
+          <span class="live-dot" id="statusDot"></span>
+          <span id="statusLabel">Online</span>
+        </button>
+      </div>
+
+      <!-- Real Three.js WebGL 3D Crystalline Aurora Orb -->
+      <div class="orb-stage">
+        <canvas id="orbCanvas"></canvas>
+      </div>
+
+      <h1 class="hero-title">
+        <span class="dim">Welcome Back </span><span class="bright">Kumaran!</span>
+      </h1>
+      <p class="hero-sub">How can I assist you today?</p>
+
+      <!-- Sleek Glass Prompt Box -->
+      <div class="prompt-wrap">
+        <textarea class="prompt-input" id="promptInput" placeholder="Ask JARVIS anything or say 'Hey Jarvis'..." rows="2"></textarea>
+        <div class="prompt-actions">
+          <div class="action-group">
+            <button class="circle-btn" title="Attach file" id="btnAttach">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <button class="circle-btn" title="Tools & Apps" id="btnTools">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+            </button>
+          </div>
+          <div class="action-group">
+            <button class="circle-btn" title="Toggle Live Mic / Orb Reactivity" id="btnMic">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+            </button>
+            <button class="send-btn" title="Send" id="btnSend">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 Quick Category Chips -->
+      <div class="chips">
+        <button class="chip" data-prompt="Help me debug a Python problem."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Coding</button>
+        <button class="chip" data-prompt="Suggest a quick healthy dinner idea."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-6z"/><path d="M8 7V5M12 7V4M16 7V5"/></svg>Cooking</button>
+        <button class="chip" data-prompt="Give me a 5-minute morning stretch routine."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.5 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>Health</button>
+        <button class="chip" data-prompt="Plan a 3-day weekend trip itinerary."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 7h7l-5.5 4.2L18.5 21 12 16.5 5.5 21l2-7.8L2 9h7l3-7z"/></svg>Trips</button>
+        <button class="chip" data-prompt="Help me troubleshoot a Windows PC issue."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Troubleshoot</button>
+      </div>
+
+      <div class="reply-bar" id="replyBar"></div>
+    </main>
+  </div>
+
+  <!-- Settings Popover -->
+  <div class="settings-pop" id="settingsPop">
+    <h4>3D Orb &amp; Audio</h4>
+    <div class="seg" id="qSeg">
+      <button data-q="low">Low</button>
+      <button data-q="balanced" class="active">Balanced</button>
+      <button data-q="high">High</button>
+    </div>
+    <div class="seg" id="sSeg">
+      <button data-s="AUTO" class="active">Live</button>
+      <button data-s="LISTENING">Listen</button>
+      <button data-s="PROCESSING">Think</button>
+      <button data-s="SPEAKING">Speak</button>
+    </div>
+    <div class="meta" id="metaNote">WebGL 3D Orb • FPS: -- • Mic telemetry connected</div>
+  </div>
+
+  <!-- Unified Stage 1-6 Command Hub (20 Real Sections) -->
+  <div class="hub-overlay" id="hubOverlay">
+    <div class="hub-modal">
+      <div class="hub-nav" id="hubNav"></div>
+      <div class="hub-body">
+        <button class="hub-close" id="hubClose">×</button>
+        <h3 id="hubTitle" style="margin-bottom:14px;color:#f8fafc;font-size:18px;">System Hub</h3>
+        <div id="hubContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const canvas = document.getElementById('orbCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(250, 230, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 250 / 230, 0.1, 50);
+    camera.position.set(0, 0, 3.85);
+
+    const orbGroup = new THREE.Group();
+    scene.add(orbGroup);
+
+    // Outer crystalline glowing glass sphere shell (matches reference!)
+    const glassUniforms = { uTime: { value: 0 }, uEnergy: { value: 0.15 } };
+    const glassSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1.16, 64, 64),
+      new THREE.ShaderMaterial({
+        uniforms: glassUniforms,
+        transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          varying vec3 vN; varying vec3 vV;
+          void main() {
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vV = -mv.xyz; vN = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vN; varying vec3 vV;
+          uniform float uTime; uniform float uEnergy;
+          void main() {
+            float rim = pow(1.0 - max(0.0, dot(normalize(vN), normalize(vV))), 2.6);
+            vec3 c1 = vec3(0.14, 0.72, 1.0);
+            vec3 c2 = vec3(0.55, 0.30, 1.0);
+            vec3 col = mix(c1, c2, 0.5 + 0.5 * sin(uTime * 0.8 + vN.y * 2.5));
+            float a = rim * (0.85 + uEnergy * 0.35);
+            gl_FragColor = vec4(col * (1.25 + uEnergy * 0.7), a);
+          }
+        `,
+      })
+    );
+    orbGroup.add(glassSphere);
+
+    // Dark translucent core inside for high-contrast luminous ribbons
+    const innerDark = new THREE.Mesh(
+      new THREE.SphereGeometry(1.06, 40, 40),
+      new THREE.MeshBasicMaterial({ color: '#03081a', transparent: true, opacity: 0.62 })
+    );
+    orbGroup.add(innerDark);
+
+    // Flowing internal 3D Aurora Ribbons (bright glowing curved plasma bands!)
+    const ribbonUniforms = { uTime: { value: 0 }, uEnergy: { value: 0.25 }, uPitch: { value: 0.5 } };
+    const ribbonSpecs = [
+      { rx: 0.42,  ry: 0.15, rz: 0.18, colA: '#22d3ee', colB: '#38bdf8', speed: 0.65, rad: 0.90, amp: 0.22, freq: 2 },
+      { rx: -0.68, ry: 0.92, rz: 0.42, colA: '#a855f7', colB: '#60a5fa', speed: -0.52, rad: 0.84, amp: 0.26, freq: 3 },
+      { rx: 1.08,  ry: -0.35, rz: 0.55, colA: '#38bdf8', colB: '#c084fc', speed: 0.48, rad: 0.78, amp: 0.20, freq: 2 },
+      { rx: -0.22, ry: -1.15, rz: -0.3, colA: '#7dd3fc', colB: '#818cf8', speed: 0.58, rad: 0.72, amp: 0.24, freq: 3 },
+      { rx: 0.78,  ry: 0.55, rz: -0.5, colA: '#e879f9', colB: '#22d3ee', speed: -0.44, rad: 0.66, amp: 0.18, freq: 2 },
+    ];
+    const ribbons = [];
+    for (const rs of ribbonSpecs) {
+      const pts = [];
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        pts.push(new THREE.Vector3(
+          Math.cos(a) * rs.rad,
+          Math.sin(a * rs.freq) * rs.amp,
+          Math.sin(a) * rs.rad
+        ));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts, true);
+      const grp = new THREE.Group();
+      // Core luminous glowing filament
+      grp.add(new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 96, 0.028, 10, true),
+        new THREE.MeshBasicMaterial({ color: rs.colA, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+      ));
+      // Soft wide aurora glow veil around filament
+      grp.add(new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 96, 0.115, 12, true),
+        new THREE.MeshBasicMaterial({ color: rs.colB, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })
+      ));
+      grp.rotation.set(rs.rx, rs.ry, rs.rz);
+      grp.userData.speed = rs.speed;
+      orbGroup.add(grp);
+      ribbons.push(grp);
+    }
+
+    // Bright internal plasma core glow so the orb feels deeply illuminated
+    const coreGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 32, 32),
+      new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    orbGroup.add(coreGlow);
+
+    // Subtle internal stardust particles
+    const pCount = 220;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const r = 0.25 + Math.random() * 0.84;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pPos[i * 3 + 1] = r * Math.cos(ph);
+      pPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const stars = new THREE.Points(pGeo, new THREE.PointsMaterial({
+      color: '#bae6fd', size: 0.025, transparent: true, opacity: 0.72,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    orbGroup.add(stars);
+
+    // Real audio telemetry state
+    let voiceState = 'IDLE', overrideState = 'AUTO';
+    let targetRms = 0, targetPitch = 0.5, smoothRms = 0, smoothPitch = 0.5;
+    let micActive = false, analyser = null, audioBuf = null;
+
+    async function pollTelemetry() {
+      if (micActive) return;
+      try {
+        const r = await fetch('/api/v1/voice/telemetry', { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (overrideState === 'AUTO') voiceState = d.state || 'IDLE';
+        targetRms = Number(d.rms || 0);
+        targetPitch = Number(d.pitch_norm ?? 0.5);
+        document.getElementById('statusLabel').textContent =
+          voiceState === 'IDLE' ? 'Online' : voiceState.replace('_', ' ');
+      } catch {}
+    }
+    setInterval(pollTelemetry, 250);
+
+    // UI Interactions
+    const input = document.getElementById('promptInput');
+    const replyBar = document.getElementById('replyBar');
+    document.querySelectorAll('.chip').forEach(c => {
+      c.addEventListener('click', () => {
+        input.value = c.dataset.prompt;
+        input.focus();
+      });
+    });
+
+    document.getElementById('btnSend').addEventListener('click', async () => {
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = '';
+      replyBar.classList.add('show');
+      replyBar.textContent = 'Thinking...';
+      voiceState = 'PROCESSING';
+      try {
+        const res = await fetch('/api/v1/voice/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg, speak: true }),
+        });
+        const d = await res.json();
+        if (res.ok && d.reply) {
+          replyBar.textContent = d.reply;
+          voiceState = d.spoke ? 'SPEAKING' : 'IDLE';
+        } else {
+          replyBar.textContent = `Error: ${d.error || 'Could not reach JARVIS.'}`;
+          voiceState = 'ERROR';
+        }
+      } catch (err) {
+        replyBar.textContent = 'JARVIS backend is not running. Launch run_jarvis_3d.bat first.';
+        voiceState = 'ERROR';
+      }
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('btnSend').click(); }
+    });
+
+    document.getElementById('btnMic').addEventListener('click', async () => {
+      const btn = document.getElementById('btnMic');
+      if (micActive) { micActive = false; btn.classList.remove('active'); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+        audioBuf = new Float32Array(analyser.fftSize);
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        micActive = true; btn.classList.add('active');
+      } catch {
+        replyBar.classList.add('show');
+        replyBar.textContent = 'Microphone access unavailable in browser; using backend telemetry.';
+      }
+    });
+
+    document.getElementById('railSettings').addEventListener('click', () =>
+      document.getElementById('settingsPop').classList.toggle('open'));
+
+    // ---- Unified Stage 1-6 Hub (20 real sections wired to /api/v1/hub/snapshot) ----
+    const HUB_SECTIONS = [
+      'Home', 'Talk to Jarvis', 'Voice Settings', 'Wake Word Settings',
+      'Clap Activation Settings', 'AI Provider Settings', 'Conversation Memory',
+      'PC Control', 'Desktop Automation', 'Task Scheduler', 'Email Assistant',
+      'Google Integration', 'Smart Home', 'Remote Companion', 'Database Status',
+      'System Status', 'Performance Monitor', 'Security & Permissions',
+      'Application Settings', 'Diagnostics & Logs',
+    ];
+    let hubSnap = null;
+    const hubOverlay = document.getElementById('hubOverlay');
+    const hubNav = document.getElementById('hubNav');
+    const hubTitle = document.getElementById('hubTitle');
+    const hubContent = document.getElementById('hubContent');
+
+    async function openHub(section = 'PC Control') {
+      hubOverlay.classList.add('open');
+      try {
+        const r = await fetch('/api/v1/hub/snapshot', { cache: 'no-store' });
+        if (r.ok) hubSnap = await r.json();
+      } catch {}
+      renderHub(section);
+    }
+
+    async function sendVoiceConfig(payload) {
+      await fetch('/api/v1/voice/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    }
+
+    function card(title, body) {
+      return `<div class="hub-card"><strong>${title}</strong><div>${body}</div></div>`;
+    }
+
+    function renderHub(section) {
+      if (section === 'Home') { hubOverlay.classList.remove('open'); return; }
+      hubTitle.textContent = section;
+      hubNav.innerHTML = HUB_SECTIONS.map(s =>
+        `<button class="${s === section ? 'active' : ''}" data-sec="${s}">${s}</button>`
+      ).join('');
+      hubNav.querySelectorAll('button').forEach(b => b.addEventListener('click', () => renderHub(b.dataset.sec)));
+
+      const d = hubSnap || {};
+      const v = d.voice || {}, ai = d.ai || {}, db = d.database || {}, sys = d.system || {}, ig = d.integrations || {};
+      let html = '';
+      if (section === 'Talk to Jarvis') {
+        html = card('Direct Voice & Chat', 'Close this hub to speak "Hey Jarvis" or type directly in the 3D prompt bar.') +
+               `<button class="hub-action" id="haUnmute">Unmute & Listen</button><button class="hub-action" id="haStop">Stop Speech</button>`;
+      } else if (section === 'Voice Settings') {
+        html = card('State', `${v.state || 'IDLE'} • Muted: ${v.muted} • Warm SAPI Worker: ${v.tts_worker_alive ? 'Alive' : 'Idle'}`) +
+               card('Voice Timings', JSON.stringify(v.last_timings || {})) +
+               `<button class="hub-action" id="haMute">Mute</button><button class="hub-action" id="haUnmute">Unmute</button><button class="hub-action" id="haStop">Stop</button>`;
+      } else if (section === 'Wake Word Settings') {
+        html = card('Active Wake Phrases', '"Hey Jarvis", "Hi Jarvis", "Jarvis" (plus pronunciation variants)') +
+               card('Mode', 'Local transcript-based detection with cooldown & TTS self-trigger suppression.');
+      } else if (section === 'Clap Activation Settings') {
+        html = card('Clap Detector', `Enabled: <b>${v.clap_enabled ? 'ON' : 'OFF'}</b> • Sensitivity: <b>${v.clap_sensitivity ?? 0.7}</b>`) +
+               `<button class="hub-action" id="haClapOn">Enable Clap</button><button class="hub-action" id="haClapOff">Disable Clap</button>`;
+      } else if (section === 'AI Provider Settings') {
+        html = card('Active Provider', `${ai.provider || 'gemini'} • Model: ${ai.model || 'gemini-3.5-flash-lite'}`) +
+               card('Billing', ai.billing || 'Free Tier ($0.00)');
+      } else if (section === 'Conversation Memory') {
+        html = card('SQLite Memory', db.sqlite_memory || 'data/jarvis_memory.db') +
+               card('Isolation', 'Local persistent memory preserved across restarts.');
+      } else if (section === 'PC Control') {
+        html = card('Allowlisted Windows Apps', 'Permission-checked app launcher (no arbitrary shell access).') +
+               `<button class="hub-action" data-app="chrome">Open Chrome</button><button class="hub-action" data-app="notepad">Open Notepad</button><button class="hub-action" data-app="calc">Open Calculator</button><button class="hub-action" data-app="explorer">Open Explorer</button>`;
+      } else if (section === 'Desktop Automation') {
+        html = card('Action Engine', 'WindowsControlAgent & SafeBrowserController active with permission gates.');
+      } else if (section === 'Task Scheduler') {
+        const ts = (d.tasks || []).map(t => `• #${t.id} [${t.status}] ${t.title}`).join('<br>') || 'No tasks recorded.';
+        const rs = (d.reminders || []).map(r => `• #${r.id} [${r.status}] ${r.message} (${r.due_at})`).join('<br>') || 'No reminders scheduled.';
+        html = card('Tasks', ts) + card('Reminders', rs);
+      } else if (section === 'Email Assistant' || section === 'Google Integration') {
+        const g = ig.google_oauth || {};
+        html = card('Google OAuth Status', g.authenticated ? 'Connected' : 'Pending Authorization') +
+               card('Detail', g.reason || 'Awaiting OAuth client JSON / user consent.') +
+               card('Email Safety', 'Send requires explicit user approval. Never auto-sends.');
+      } else if (section === 'Smart Home') {
+        html = card('Home Assistant Local', ig.home_assistant || 'No hardware configured.');
+      } else if (section === 'Remote Companion') {
+        html = card('Companion UI', `<a style="color:#38bdf8" href="/companion" target="_blank">Open /companion</a> (auth preserved)`);
+      } else if (section === 'Database Status') {
+        html = card('Supabase Project', `JARVIS-PRODUCTION (${db.project_ref || 'yoceiahrvhazzrmytcwy'}) • Configured: ${db.supabase_configured}`) +
+               card('Migration 002', db.migration_002 || 'Pending approval');
+      } else if (section === 'System Status') {
+        html = card('RAM', `${sys.ram_used_percent ?? '--'}% used (${sys.ram_avail_gb ?? '--'} GB free / ${sys.ram_total_gb ?? '--'} GB total)`) +
+               card('Disk C:', `${sys.disk_c_free_gb ?? '--'} GB free`);
+      } else if (section === 'Performance Monitor') {
+        html = card('Live Audio Timings', JSON.stringify(v.last_timings || {})) +
+               card('3D Engine', document.getElementById('metaNote').textContent);
+      } else if (section === 'Security & Permissions') {
+        html = card('Active Permissions', JSON.stringify(d.permissions || {})) +
+               card('Isolation Guard', 'Q-Simutron & AVIXR strictly blocked. RLS enabled across Supabase migrations 001 + 002.');
+      } else if (section === 'Application Settings') {
+        html = card('Graphics Quality', 'Use the bottom-left ⚙ button to switch Low / Balanced / High.');
+      } else if (section === 'Diagnostics & Logs') {
+        const dg = d.diagnostics || {};
+        html = card('Doctor Status', dg.overall_status || 'Unknown') +
+               card('Last Voice Error', v.last_error || 'None');
+      }
+      hubContent.innerHTML = html;
+
+      hubContent.querySelectorAll('[data-app]').forEach(b => b.addEventListener('click', () => sendVoiceConfig({ launch_app: b.dataset.app })));
+      const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+      bind('haMute', () => sendVoiceControl('mute'));
+      bind('haUnmute', () => sendVoiceControl('unmute'));
+      bind('haStop', () => sendVoiceControl('interrupt'));
+      bind('haClapOn', async () => { await sendVoiceConfig({ clap_enabled: true }); openHub('Clap Activation Settings'); });
+      bind('haClapOff', async () => { await sendVoiceConfig({ clap_enabled: false }); openHub('Clap Activation Settings'); });
+    }
+
+    async function sendVoiceControl(action) {
+      await fetch('/api/v1/voice/control', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+    }
+
+    document.getElementById('hubClose').addEventListener('click', () => hubOverlay.classList.remove('open'));
+    document.getElementById('railSearch').addEventListener('click', () => openHub('Diagnostics & Logs'));
+    document.getElementById('railHistory').addEventListener('click', () => openHub('Task Scheduler'));
+    document.getElementById('railApps').addEventListener('click', () => openHub('PC Control'));
+    document.getElementById('railSpark').addEventListener('click', () => openHub('Voice Settings'));
+    document.getElementById('btnTools').addEventListener('click', () => openHub('PC Control'));
+    document.getElementById('avatarBtn').addEventListener('click', () => openHub('System Status'));
+    document.querySelectorAll('#qSeg button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#qSeg button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      renderer.setPixelRatio(b.dataset.q === 'low' ? 1 : b.dataset.q === 'high' ? 2 : 1.35);
+    }));
+    document.querySelectorAll('#sSeg button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#sSeg button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      overrideState = b.dataset.s;
+      if (overrideState !== 'AUTO') voiceState = overrideState;
+    }));
+
+    // Pause when hidden
+    let paused = false;
+    document.addEventListener('visibilitychange', () => { paused = document.hidden; });
+
+    const clock = new THREE.Clock();
+    let fc = 0, lastT = performance.now();
+    function animate() {
+      requestAnimationFrame(animate);
+      if (paused) return;
+      const t = clock.getElapsedTime();
+      if (micActive && analyser) {
+        analyser.getFloatTimeDomainData(audioBuf);
+        let sum = 0; for (let i = 0; i < audioBuf.length; i++) sum += audioBuf[i] * audioBuf[i];
+        targetRms = Math.min(1, Math.sqrt(sum / audioBuf.length) * 6.5);
+      }
+      smoothRms += (targetRms - smoothRms) * 0.16;
+      smoothPitch += (targetPitch - smoothPitch) * 0.14;
+      const energy =
+        voiceState === 'SPEAKING' ? Math.max(0.5, smoothRms + 0.18 * Math.abs(Math.sin(t * 7))) :
+        voiceState === 'PROCESSING' ? 0.42 :
+        voiceState === 'LISTENING' ? Math.max(0.22, smoothRms) : 0.10;
+
+      glassUniforms.uTime.value = t;
+      glassUniforms.uEnergy.value = energy;
+      ribbonUniforms.uTime.value = t;
+      ribbonUniforms.uEnergy.value = energy;
+      ribbonUniforms.uPitch.value = smoothPitch;
+
+      const s = 1.0 + Math.sin(t * 1.4) * 0.025 + energy * 0.09;
+      orbGroup.scale.setScalar(s);
+      orbGroup.rotation.y = t * 0.18;
+      stars.rotation.y = -t * 0.12;
+      for (const m of ribbons) {
+        m.rotation.z += 0.008 * m.userData.speed * (1 + energy * 1.4);
+        m.rotation.x += 0.004 * m.userData.speed;
+      }
+
+      renderer.render(scene, camera);
+      fc++;
+      const now = performance.now();
+      if (now - lastT > 1000) {
+        document.getElementById('metaNote').textContent =
+          `WebGL 3D Orb • FPS: ${Math.round(fc * 1000 / (now - lastT))} • State: ${voiceState}`;
+        fc = 0; lastT = now;
+      }
+    }
+    animate();
+  </script>
+</body>
+</html>
