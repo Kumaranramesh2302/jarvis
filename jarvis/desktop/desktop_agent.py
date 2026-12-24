@@ -113,6 +113,17 @@ class JarvisDesktopApp:
             self._voice_state = VoiceState.INTERRUPTED
             return
 
+        from jarvis.vision.screen_vision import format_screen_reply, is_screen_query
+        if is_screen_query(cleaned):
+            self._voice_state = VoiceState.PROCESSING
+            screen_res = self.state.screen_vision.understand_screen(cleaned, external_consent=False)
+            reply_text = format_screen_reply(screen_res)
+            self._voice_state = VoiceState.SPEAKING
+            self.voice.speak(reply_text, enable_barge_in=True)
+            if self._voice_state == VoiceState.SPEAKING:
+                self._voice_state = VoiceState.IDLE
+            return
+
         self._voice_state = VoiceState.PROCESSING
         action = self.action_engine.execute(cleaned)
         if action.handled:

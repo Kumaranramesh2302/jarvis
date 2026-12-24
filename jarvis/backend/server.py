@@ -39,6 +39,7 @@ class JarvisAppState:
         self._file_search: Optional[Any] = None
         self._web_research: Optional[Any] = None
         self._workflows: Optional[Any] = None
+        self._screen_vision: Optional[Any] = None
         self.voice_service: Optional[Any] = None
         self.voice_state_fn: Optional[Any] = None
 
@@ -84,6 +85,16 @@ class JarvisAppState:
             from jarvis.automation.workflow_engine import WorkflowEngine
             self._workflows = WorkflowEngine(db_path=self.data_dir / "jarvis_workflows.db")
         return self._workflows
+
+    @property
+    def screen_vision(self) -> Any:
+        if self._screen_vision is None:
+            from jarvis.vision.screen_vision import ScreenVisionEngine
+            self._screen_vision = ScreenVisionEngine(
+                permission_granted=False,
+                permission_file=self.data_dir / "screen_permission.json",
+            )
+        return self._screen_vision
 
     def get_daily_briefing(self) -> str:
         from jarvis.personal_intelligence.daily_briefing import DailyBriefingGenerator
@@ -211,6 +222,7 @@ def create_server(
                         "reminders": reminders,
                         "daily_briefing": (lambda: app_state.get_daily_briefing())(),
                         "research_status": "Offline (no live free search provider configured)",
+                        "screen_intelligence": app_state.screen_vision.get_status(),
                         "permissions": {"application": True, "browser": True, "email_send": False, "destructive_actions": "approval_required"},
                         "diagnostics": diag,
                     },
@@ -327,6 +339,45 @@ def create_server(
 
             if self.path == "/api/v1/hub/action":
                 act = str(data.get("action", "")).strip().lower()
+                if act == "screen_status":
+                    self._send_json(200, {"ok": True, **app_state.screen_vision.get_status()}, req_id)
+                    return
+                if act == "screen_grant_permission":
+                    app_state.screen_vision.grant_permission()
+                    self._send_json(200, {"ok": True, **app_state.screen_vision.get_status()}, req_id)
+                    return
+                if act == "screen_revoke_permission":
+                    app_state.screen_vision.revoke_permission()
+                    self._send_json(200, {"ok": True, **app_state.screen_vision.get_status()}, req_id)
+                    return
+                if act == "screen_inspect":
+                    res = app_state.screen_vision.understand_screen(
+                        question=str(data.get("question", "")),
+                        external_consent=bool(data.get("external_consent", False)),
+                    )
+                    code = 200 if res.ok else 403
+                    self._send_json(
+                        code,
+                        {
+                            "ok": res.ok,
+                            "status": res.status,
+                            "inferred_context": res.inferred_context,
+                            "unavailable_info": res.unavailable_info,
+                            "ocr_available": res.ocr_available,
+                            "external_upload_allowed": res.external_upload_allowed,
+                            "metadata": (
+                                {
+                                    "width": res.metadata.width,
+                                    "height": res.metadata.height,
+                                    "active_window_title": res.metadata.active_window_title,
+                                }
+                                if res.metadata
+                                else None
+                            ),
+                        },
+                        req_id,
+                    )
+                    return
                 if act == "daily_briefing":
                     self._send_json(200, {"ok": True, "briefing": app_state.get_daily_briefing()}, req_id)
                     return
@@ -464,6 +515,24 @@ def create_server(
                     if app_state.voice_service is not None:
                         app_state.voice_service.interrupt()
                     self._send_json(200, {"reply": "Stopped.", "spoke": False}, req_id)
+                    return
+                from jarvis.vision.screen_vision import format_screen_reply, is_screen_query
+                if is_screen_query(msg):
+                    sres = app_state.screen_vision.understand_screen(msg, external_consent=False)
+                    reply_text = format_screen_reply(sres)
+                    spoke = False
+                    vs = app_state.voice_service
+                    if vs is not None and bool(data.get("speak", True)):
+                        threading.Thread(
+                            target=lambda t=reply_text: (vs.warm_tts(), vs.speak(t, enable_barge_in=True)),
+                            daemon=True,
+                        ).start()
+                        spoke = True
+                    self._send_json(
+                        200,
+                        {"reply": reply_text, "provider": "local_screen_vision", "language": "english", "spoke": spoke},
+                        req_id,
+                    )
                     return
                 try:
                     reply = asyncio.run(
