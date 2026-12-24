@@ -44,6 +44,7 @@ class JarvisDesktopApp:
         self.permissions = PermissionManager()
         self.permissions.grant("application")
         self.permissions.grant("browser")
+        self.permissions.grant("input")
         self.action_engine = ActionExecutionEngine(self.coordinator, self.permissions)
         self.google_oauth = GoogleOAuthAdapter()
         self._server = None

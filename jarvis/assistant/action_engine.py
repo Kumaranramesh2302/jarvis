@@ -105,15 +105,21 @@ class ActionExecutionEngine:
             rel = str((self._last_folder / fname) if ("andha folder" in low and self._last_folder) else fname)
             steps.append(ActionStep(tool="write_file", permission="file", params={"path": rel, "content": body}))
 
-        # Notepad + Tanglish typing via native Win32 SendInput
-        m_type_open = re.search(r"notepad\s+open\s+panni\s+(.+?)\s+nu\s+type\s+pannu", text, re.IGNORECASE)
+        # Notepad + English/Tanglish typing via native Win32 SendInput
+        m_type_open = re.search(
+            r"(?:notepad\s+open\s+panni\s+(.+?)\s+nu\s+type\s+pannu|open\s+notepad\s+and\s+(?:type|write)\s+(.+?)$)",
+            text,
+            re.IGNORECASE,
+        )
         m_type_active = re.search(r"notepad-la\s+(.+?)\s+nu\s+type\s+pannu", text, re.IGNORECASE)
+        m_type_en = re.search(r"\b(?:type|write)\s+(.+?)$", text, re.IGNORECASE)
         if m_type_open:
+            typed_open = (m_type_open.group(1) or m_type_open.group(2) or "").strip(" .")
             steps.append(
                 ActionStep(
                     tool="notepad_type",
                     permission="input",
-                    params={"text": m_type_open.group(1).strip()},
+                    params={"text": typed_open},
                 )
             )
             steps = [s for s in steps if not (s.tool == "launch_app" and s.params.get("app") == "notepad")]
@@ -125,6 +131,16 @@ class ActionExecutionEngine:
                     params={"text": m_type_active.group(1).strip()},
                 )
             )
+        elif m_type_en and "type pannu" not in low:
+            typed_text = m_type_en.group(1).strip(" .")
+            if typed_text:
+                steps.append(
+                    ActionStep(
+                        tool="type_active",
+                        permission="input",
+                        params={"text": typed_text},
+                    )
+                )
 
         # Destructive delete (must always go through approval gate)
         m_del = re.search(r"delete\s+(?:file\s+)?([A-Za-z0-9_\-./\\]+)", text, re.IGNORECASE)
@@ -158,6 +174,9 @@ class ActionExecutionEngine:
         elif m_chrome_open_search or m_chrome_la_search:
             query = (m_chrome_open_search or m_chrome_la_search).group(1).strip(" .")
             steps = [s for s in steps if not (s.tool == "launch_app" and s.params.get("app") == "chrome")]
+            steps.append(ActionStep(tool="search_google", permission="browser", params={"query": query}))
+        elif re.search(r"\bsearch\s+for\s+(.+?)$", text, re.IGNORECASE):
+            query = re.search(r"\bsearch\s+for\s+(.+?)$", text, re.IGNORECASE).group(1).strip(" .?!")  # type: ignore[union-attr]
             steps.append(ActionStep(tool="search_google", permission="browser", params={"query": query}))
         elif any(k in low for k in ("google search", "search google", "google-la", "browser search", "chrome-la")):
             query = re.sub(
