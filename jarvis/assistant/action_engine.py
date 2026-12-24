@@ -61,6 +61,18 @@ class ActionExecutionEngine:
         low = text.lower().strip()
         steps: List[ActionStep] = []
 
+        # Close / Focus / Switch MUST be checked before launch_app so "Close Notepad" never opens another instance.
+        m_close = re.search(r"\b(?:close|exit|quit)\s+(?:the\s+)?([a-z0-9 .+-]{2,40})", low)
+        m_focus = re.search(r"\b(?:focus|switch\s+to|bring|go\s+back\s+to)\s+(?:the\s+)?([a-z0-9 .+-]{2,40})", low)
+        if m_close and not any(k in low for k in ("tab",)):
+            target_name = m_close.group(1).strip(" .,!?")
+            steps.append(ActionStep(tool="close_window", permission="application", params={"name": target_name}))
+            return steps
+        if m_focus:
+            target_name = m_focus.group(1).strip(" .,!?")
+            steps.append(ActionStep(tool="focus_window", permission="application", params={"name": target_name}))
+            return steps
+
         # App launch commands
         for app_key, keywords in (
             ("chrome", ("open chrome", "launch chrome", "chrome open", "chrome browser")),
@@ -194,7 +206,17 @@ class ActionExecutionEngine:
                 continue
 
             try:
-                if step.tool == "launch_app":
+                if step.tool == "close_window":
+                    from jarvis.os.universal_window import close_application
+                    res = close_application(step.params["name"])
+                    ok = bool(res.get("ok"))
+                    msg = f"Closed {res.get('title')}." if ok else str(res.get("reason"))
+                elif step.tool == "focus_window":
+                    from jarvis.os.universal_window import focus_application
+                    res = focus_application(step.params["name"])
+                    ok = bool(res.get("ok"))
+                    msg = f"Switched to {res.get('title')}." if ok else str(res.get("reason"))
+                elif step.tool == "launch_app":
                     if step.params["app"] == "chrome":
                         res = self.coordinator.browser.open_chrome()
                         ok = bool(res.get("opened"))
