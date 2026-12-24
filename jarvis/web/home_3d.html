@@ -371,6 +371,7 @@
           </div>
           <span>JARVIS AI</span>
         </div>
+        <button class="top-pill-btn" id="langBadge" title="Detected Language (EN / TA / Tanglish)" style="padding:7px 14px;cursor:default;">EN</button>
         <button class="top-pill-btn" id="statusPill">
           <span class="live-dot" id="statusDot"></span>
           <span id="statusLabel">Online</span>
@@ -627,6 +628,10 @@
         if (res.ok && d.reply) {
           replyBar.textContent = d.reply;
           voiceState = d.spoke ? 'SPEAKING' : 'IDLE';
+          if (d.language) {
+            const lm = { english: 'EN', tamil: 'TA', tanglish: 'Tanglish' };
+            document.getElementById('langBadge').textContent = lm[d.language] || d.language.toUpperCase();
+          }
         } else {
           replyBar.textContent = `Error: ${d.error || 'Could not reach JARVIS.'}`;
           voiceState = 'ERROR';

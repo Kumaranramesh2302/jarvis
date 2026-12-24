@@ -356,7 +356,12 @@ def create_server(
                         spoke = True
                     self._send_json(
                         200,
-                        {"reply": reply_text, "provider": reply.provider_name, "spoke": spoke},
+                        {
+                            "reply": reply_text,
+                            "provider": reply.provider_name,
+                            "language": reply.analysis.response_language,
+                            "spoke": spoke,
+                        },
                         req_id,
                     )
                 except Exception as exc:

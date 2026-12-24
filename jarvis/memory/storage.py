@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -11,6 +12,19 @@ from typing import Iterator, List, Optional
 from jarvis.memory.models import MemoryCategory, MemoryRecord, PermissionStatus
 
 SCHEMA_VERSION = 1
+
+_SENSITIVE_PATTERNS = (
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"sk-[0-9A-Za-z]{20,}"),
+    re.compile(r"eyJ[0-9A-Za-z_-]{20,}"),
+    re.compile(r"\b(?:password|api[_\s-]?key|secret|oauth[_\s-]?token|bearer\s+[a-z0-9._-]+)\b\s*[:=]", re.IGNORECASE),
+)
+
+
+def is_sensitive_memory(content: str) -> bool:
+    """Return True if text appears to contain secrets, API keys, tokens, or passwords."""
+    text = content or ""
+    return any(p.search(text) for p in _SENSITIVE_PATTERNS)
 
 
 class MemoryStorageError(RuntimeError):
