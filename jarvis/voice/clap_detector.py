@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import struct
 import time
 from dataclasses import dataclass
+
+logger = logging.getLogger("jarvis.voice.clap")
 
 
 @dataclass(frozen=True)
@@ -28,7 +31,7 @@ class ClapDetector:
         debounce_seconds: float = 1.2,
         required_claps: int = 1,
         double_clap_window_s: float = 0.8,
-        min_crest_factor: float = 4.0,
+        min_crest_factor: float = 3.5,
     ) -> None:
         self._enabled = bool(enabled)
         self._sensitivity = max(0.0, min(1.0, float(sensitivity)))
@@ -40,6 +43,9 @@ class ClapDetector:
         self._last_trigger_ts = 0.0
         self._last_impulse_ts = 0.0
         self._clap_count = 0
+        self._noise_peak = 300.0
+        self._noise_rms = 80.0
+        self.last_result: ClapResult | None = None
 
     @property
     def enabled(self) -> bool:
@@ -60,8 +66,11 @@ class ClapDetector:
         self._tts_active = bool(active)
 
     def _peak_threshold(self) -> float:
-        # sensitivity 1.0 -> 9000, 0.7 -> ~13800, 0.0 -> 25000
-        return 25000.0 - (self._sensitivity * 16000.0)
+        # Adaptive floor scaled by sensitivity:
+        # Base sensitivity 1.0 -> 3200, 0.7 -> 4400, 0.0 -> 7200
+        # Always stays well above tracked room ambient peak noise.
+        base = 7200.0 - (self._sensitivity * 4000.0)
+        return max(base, self._noise_peak * 4.0)
 
     def reset(self) -> None:
         self._last_impulse_ts = 0.0
@@ -69,36 +78,60 @@ class ClapDetector:
 
     def process_frame(self, pcm16_bytes: bytes) -> ClapResult:
         if not self._enabled:
-            return ClapResult(False, 0.0, 0.0, "disabled")
+            res = ClapResult(False, 0.0, 0.0, "disabled")
+            self.last_result = res
+            return res
         if self._tts_active:
-            return ClapResult(False, 0.0, 0.0, "tts_suppressed")
+            res = ClapResult(False, 0.0, 0.0, "tts_suppressed")
+            self.last_result = res
+            return res
         now = time.monotonic()
         if (now - self._last_trigger_ts) < self._debounce_seconds:
-            return ClapResult(False, 0.0, 0.0, "debounce")
+            res = ClapResult(False, 0.0, 0.0, "debounce")
+            self.last_result = res
+            return res
         if len(pcm16_bytes) < 2:
-            return ClapResult(False, 0.0, 0.0, "empty")
+            res = ClapResult(False, 0.0, 0.0, "empty")
+            self.last_result = res
+            return res
 
         count = len(pcm16_bytes) // 2
         samples = struct.unpack(f"<{count}h", pcm16_bytes[: count * 2])
         peak = float(max(abs(s) for s in samples))
         rms = math.sqrt(sum(s * s for s in samples) / count)
         crest = (peak / rms) if rms > 0 else 0.0
+        threshold = self._peak_threshold()
 
-        if peak < self._peak_threshold():
-            return ClapResult(False, round(peak, 2), round(crest, 2), "below_peak")
+        if peak < threshold:
+            # Smoothly track quiet room noise floor without letting loud spikes skew it
+            self._noise_peak = 0.92 * self._noise_peak + 0.08 * min(peak, 1500.0)
+            self._noise_rms = 0.92 * self._noise_rms + 0.08 * min(rms, 600.0)
+            res = ClapResult(False, round(peak, 2), round(crest, 2), "below_peak")
+            self.last_result = res
+            return res
         if crest < self._min_crest_factor:
-            return ClapResult(False, round(peak, 2), round(crest, 2), "low_crest")
+            res = ClapResult(False, round(peak, 2), round(crest, 2), "low_crest")
+            self.last_result = res
+            logger.debug("Clap rejected (low_crest): peak=%.0f rms=%.0f crest=%.2f", peak, rms, crest)
+            return res
 
         if self._required_claps == 1:
             self._last_trigger_ts = now
             self.reset()
-            return ClapResult(True, round(peak, 2), round(crest, 2), "clap")
+            res = ClapResult(True, round(peak, 2), round(crest, 2), "clap")
+            self.last_result = res
+            logger.debug("Clap detected: peak=%.0f thresh=%.0f crest=%.2f", peak, threshold, crest)
+            return res
 
         if self._clap_count == 0 or (now - self._last_impulse_ts) > self._double_clap_window_s:
             self._clap_count = 1
             self._last_impulse_ts = now
-            return ClapResult(False, round(peak, 2), round(crest, 2), "awaiting_second")
+            res = ClapResult(False, round(peak, 2), round(crest, 2), "awaiting_second")
+            self.last_result = res
+            return res
 
         self._last_trigger_ts = now
         self.reset()
-        return ClapResult(True, round(peak, 2), round(crest, 2), "clap")
+        res = ClapResult(True, round(peak, 2), round(crest, 2), "clap")
+        self.last_result = res
+        return res

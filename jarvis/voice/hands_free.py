@@ -51,6 +51,7 @@ class HandsFreeVoiceService:
         self.muted = False
         self.last_error: Optional[str] = None
         self.last_timings: Dict[str, float] = {}
+        self.last_barge_in_peak: int = 0
         self._tts_proc: Optional[subprocess.Popen[bytes]] = None
         self._sapi_worker: Optional[subprocess.Popen[str]] = None
         self._sapi_lock = threading.Lock()
@@ -115,7 +116,8 @@ class HandsFreeVoiceService:
         text: str,
         *,
         enable_barge_in: bool = False,
-        barge_in_threshold: int = 900,
+        barge_in_threshold: int = 1100,
+        barge_in_min_frames: int = 2,
         sample_rate: int = 16000,
     ) -> bool:
         """Speak text via Windows SAPI; optionally monitor mic for voice barge-in.
@@ -162,10 +164,18 @@ class HandsFreeVoiceService:
                                     interrupted = True
                                     break
                                 data, _ = stream.read(chunk_samples)
+                                if self.telemetry is not None:
+                                    self.telemetry.update_from_pcm(data, sample_rate=sample_rate, source="mic")
                                 peak = int(np.abs(data).max()) if len(data) else 0
+                                if peak > self.last_barge_in_peak:
+                                    self.last_barge_in_peak = peak
                                 if peak >= barge_in_threshold:
                                     consecutive_hits += 1
-                                    if consecutive_hits >= 2:
+                                    logger.debug(
+                                        "Barge-in hit: peak=%d thresh=%d hits=%d",
+                                        peak, barge_in_threshold, consecutive_hits,
+                                    )
+                                    if consecutive_hits >= max(1, int(barge_in_min_frames)):
                                         self.interrupt()
                                         interrupted = True
                                         break
@@ -175,7 +185,8 @@ class HandsFreeVoiceService:
                         self.last_error = f"barge_in_monitor: {type(exc).__name__}: {exc}"
                         logger.warning("Barge-in monitor unavailable: %s", self.last_error)
 
-                done_evt.wait(timeout=30.0)
+                if not interrupted:
+                    done_evt.wait(timeout=30.0)
                 if self.state == VoiceState.SPEAKING:
                     self.state = VoiceState.IDLE
                 self.clap_detector.set_tts_active(False)
@@ -213,7 +224,7 @@ class HandsFreeVoiceService:
                         peak = int(np.abs(data).max()) if len(data) else 0
                         if peak >= barge_in_threshold:
                             consecutive_hits += 1
-                            if consecutive_hits >= 2:
+                            if consecutive_hits >= max(1, int(barge_in_min_frames)):
                                 self.interrupt()
                                 interrupted = True
                                 break
