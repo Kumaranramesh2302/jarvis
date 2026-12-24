@@ -733,11 +733,13 @@
         html = card('Allowlisted Windows Apps', 'Permission-checked app launcher (no arbitrary shell access).') +
                `<button class="hub-action" data-app="chrome">Open Chrome</button><button class="hub-action" data-app="notepad">Open Notepad</button><button class="hub-action" data-app="calc">Open Calculator</button><button class="hub-action" data-app="explorer">Open Explorer</button>`;
       } else if (section === 'Desktop Automation') {
-        html = card('Action Engine', 'WindowsControlAgent & SafeBrowserController active with permission gates.');
+        html = card('Action Engine', 'WindowsControlAgent & SafeBrowserController active with permission gates.') +
+               card('Workflow Engine (Stage 15)', 'SQLite restart-safe multi-step workflows with Level 3 approval checkpoints.') +
+               card('Research Engine (Stage 14)', d.research_status || 'Offline (no live free search provider configured)');
       } else if (section === 'Task Scheduler') {
         const ts = (d.tasks || []).map(t => `• #${t.id} [${t.status}] ${t.title}`).join('<br>') || 'No tasks recorded.';
         const rs = (d.reminders || []).map(r => `• #${r.id} [${r.status}] ${r.message} (${r.due_at})`).join('<br>') || 'No reminders scheduled.';
-        html = card('Tasks', ts) + card('Reminders', rs);
+        html = card('Daily Briefing (Stage 11)', d.daily_briefing || 'Ready.') + card('Tasks', ts) + card('Reminders', rs);
       } else if (section === 'Email Assistant' || section === 'Google Integration') {
         const g = ig.google_oauth || {};
         html = card('Google OAuth Status', g.authenticated ? 'Connected' : 'Pending Authorization') +

@@ -36,6 +36,9 @@ class JarvisAppState:
         self._scheduler: Optional[PersistentScheduler] = None
         self._tasks: Optional[TaskManager] = None
         self._supabase: Optional[SupabaseClient] = None
+        self._file_search: Optional[Any] = None
+        self._web_research: Optional[Any] = None
+        self._workflows: Optional[Any] = None
         self.voice_service: Optional[Any] = None
         self.voice_state_fn: Optional[Any] = None
 
@@ -59,6 +62,34 @@ class JarvisAppState:
         if self._supabase is None:
             self._supabase = SupabaseClient()
         return self._supabase
+
+    @property
+    def file_search(self) -> Any:
+        if self._file_search is None:
+            from jarvis.knowledge.safe_file_search import SafeFileSearch
+            # Never auto-authorize app data_dir; require explicit user-approved roots.
+            self._file_search = SafeFileSearch([])
+        return self._file_search
+
+    @property
+    def web_research(self) -> Any:
+        if self._web_research is None:
+            from jarvis.knowledge.web_research import WebResearchEngine
+            self._web_research = WebResearchEngine(provider=None, online_enabled=False)
+        return self._web_research
+
+    @property
+    def workflows(self) -> Any:
+        if self._workflows is None:
+            from jarvis.automation.workflow_engine import WorkflowEngine
+            self._workflows = WorkflowEngine(db_path=self.data_dir / "jarvis_workflows.db")
+        return self._workflows
+
+    def get_daily_briefing(self) -> str:
+        from jarvis.personal_intelligence.daily_briefing import DailyBriefingGenerator
+        from jarvis.personal_intelligence.goal_manager import GoalManager
+        goals = GoalManager(db_path=self.data_dir / "jarvis_personal.db")
+        return DailyBriefingGenerator(self.scheduler, self.tasks, goals).generate()
 
 
 def create_server(
@@ -178,6 +209,8 @@ def create_server(
                         "system": sys_stats,
                         "tasks": tasks,
                         "reminders": reminders,
+                        "daily_briefing": (lambda: app_state.get_daily_briefing())(),
+                        "research_status": "Offline (no live free search provider configured)",
                         "permissions": {"application": True, "browser": True, "email_send": False, "destructive_actions": "approval_required"},
                         "diagnostics": diag,
                     },
@@ -290,6 +323,104 @@ def create_server(
                 data = self._read_json()
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON"}, req_id)
+                return
+
+            if self.path == "/api/v1/hub/action":
+                act = str(data.get("action", "")).strip().lower()
+                if act == "daily_briefing":
+                    self._send_json(200, {"ok": True, "briefing": app_state.get_daily_briefing()}, req_id)
+                    return
+                if act == "file_search":
+                    q = str(data.get("query", "")).strip()
+                    hits = app_state.file_search.search(q)
+                    self._send_json(
+                        200,
+                        {"ok": True, "results": [{"name": h.name, "extension": h.extension, "size_bytes": h.size_bytes} for h in hits]},
+                        req_id,
+                    )
+                    return
+                if act == "research":
+                    q = str(data.get("query", "")).strip()
+                    res = app_state.web_research.search(q)
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "online": False,
+                            "status": "offline_no_provider",
+                            "results": [{"title": r.title, "url": r.url, "snippet": r.snippet} for r in res],
+                        },
+                        req_id,
+                    )
+                    return
+                if act == "workflow_list":
+                    runs = app_state.workflows.list_runs()
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "workflows": [
+                                {"run_id": r.run_id, "name": r.workflow_name, "status": r.status, "pending_action": r.pending_action}
+                                for r in runs
+                            ],
+                        },
+                        req_id,
+                    )
+                    return
+                if act == "workflow_status":
+                    run_id = int(data.get("run_id", 0))
+                    try:
+                        r = app_state.workflows.get_run(run_id)
+                        self._send_json(
+                            200,
+                            {
+                                "ok": True,
+                                "run_id": r.run_id,
+                                "name": r.workflow_name,
+                                "status": r.status,
+                                "pending_action": r.pending_action,
+                                "history": r.history,
+                            },
+                            req_id,
+                        )
+                    except KeyError as exc:
+                        self._send_json(404, {"ok": False, "error": str(exc)}, req_id)
+                    return
+                if act == "workflow_approve":
+                    run_id = int(data.get("run_id", 0))
+                    expected_action = str(data.get("expected_action", "")).strip()
+                    try:
+                        cur = app_state.workflows.get_run(run_id)
+                        if cur.status != "AWAITING_APPROVAL":
+                            self._send_json(409, {"ok": False, "error": "Workflow not awaiting approval"}, req_id)
+                            return
+                        if not expected_action or expected_action != cur.pending_action:
+                            self._send_json(400, {"ok": False, "error": "expected_action does not match pending step"}, req_id)
+                            return
+                        r = app_state.workflows.resume(run_id, approved=True)
+                        self._send_json(200, {"ok": True, "run_id": r.run_id, "status": r.status, "pending_action": r.pending_action}, req_id)
+                    except KeyError as exc:
+                        self._send_json(404, {"ok": False, "error": str(exc)}, req_id)
+                    return
+                if act == "workflow_reject":
+                    run_id = int(data.get("run_id", 0))
+                    try:
+                        r = app_state.workflows.reject(run_id)
+                        self._send_json(200, {"ok": True, "run_id": r.run_id, "status": r.status}, req_id)
+                    except KeyError as exc:
+                        self._send_json(404, {"ok": False, "error": str(exc)}, req_id)
+                    except ValueError as exc:
+                        self._send_json(409, {"ok": False, "error": str(exc)}, req_id)
+                    return
+                if act == "workflow_cancel":
+                    run_id = int(data.get("run_id", 0))
+                    try:
+                        run = app_state.workflows.cancel(run_id)
+                        self._send_json(200, {"ok": True, "run_id": run.run_id, "status": run.status}, req_id)
+                    except KeyError as exc:
+                        self._send_json(404, {"ok": False, "error": str(exc)}, req_id)
+                    return
+                self._send_json(400, {"ok": False, "error": f"Unknown hub action: {act}"}, req_id)
                 return
 
             if self.path == "/api/v1/voice/config":
